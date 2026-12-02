@@ -155,19 +155,20 @@ kbd { margin: 0 2px; padding: 2px 4px; border: 1px solid #334257; border-radius:
   to { stroke-dashoffset: -22; }
 }
 
-/* Professional Node Cards */
-.graph-node-card { cursor: pointer; outline: none; transition: transform 140ms ease; }
+/* Professional Hexagon Node Cards */
+.graph-node-card { cursor: pointer; outline: none; transition: opacity 180ms ease; }
 .graph-node-card:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
 .graph-node-card.is-dragging { cursor: grabbing; }
-.graph-node-card.is-quiet { opacity: .28; transition: opacity 200ms ease; }
-.graph-node-card.is-quiet:hover { opacity: .92; }
+.graph-node-card.is-quiet { opacity: .32; transition: opacity 200ms ease; }
+.graph-node-card.is-quiet:hover { opacity: .95; }
 
 .card-base { fill: #0b1727; transition: fill 160ms ease, stroke 160ms ease, stroke-width 160ms ease, filter 160ms ease; }
-.graph-node-card:hover .card-base { fill: #0f2035; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+.graph-node-card:hover .card-base { fill: #0f2035; filter: drop-shadow(0 8px 22px rgba(0,0,0,.55)); }
 
-.card-glow-halo { fill: none; stroke: var(--amber); stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 4 4; animation: haloSpin 12s linear infinite; transform-origin: center; pointer-events: none; }
-@keyframes haloSpin {
-  to { transform: rotate(360deg); }
+.card-glow-halo { fill: rgba(255, 180, 73, 0.06); stroke: var(--amber); stroke-opacity: .55; stroke-width: 1.5; stroke-dasharray: 5 4; animation: haloPulse 2.6s ease-in-out infinite; pointer-events: none; }
+@keyframes haloPulse {
+  0%, 100% { stroke-opacity: .32; }
+  50% { stroke-opacity: .78; }
 }
 
 .card-title { font-family: "Outfit", sans-serif; pointer-events: none; letter-spacing: -0.01em; }
