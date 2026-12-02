@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm run build",
+  "buildCommand": "pnpm run buildgit add",
   "outputDirectory": "dist/public",
   "framework": "vite",
   "cleanUrls": true,
