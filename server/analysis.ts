@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import neo4j, { type Driver, type Node as Neo4jNode, type Record as Neo4jRecord } from "neo4j-driver";
 import { Node, Project, SyntaxKind, ts, type CallExpression, type SourceFile as TsSourceFile } from "ts-morph";
 
@@ -9,7 +11,7 @@ export type FunctionNode = { id: string; name: string; file: string; line: numbe
 export type GraphLink = { from: string; to: string; kind?: string; state?: "existing" | "affected" | "removed" };
 export type ProjectGraph = {
   slug: string;
-  source: "neo4j" | "demo";
+  source: "neo4j" | "memory" | "demo";
   stats: { files: number; functions: number; imports: number; calls: number; classes: number; apis: number; databases: number; tests: number };
   nodes: FunctionNode[];
   links: GraphLink[];
@@ -49,18 +51,72 @@ const RELATION_TYPES = ["CONTAINS", "DEFINES", "CALLS", "IMPORTS", "EXPOSES", "U
 const LABELS: GraphLabel[] = ["File", "Class", "Function", "API", "Database", "Test"];
 
 let driverPromise: Promise<Driver | null> | null = null;
+let neo4jBackoffUntil = 0;
+const NEO4J_BACKOFF_MS = 60_000;
+const MAX_MEMORY_GRAPHS = 50;
+const inMemoryGraphs = new Map<string, ProjectGraph>();
+const GRAPH_CACHE_DIR = path.resolve(process.cwd(), "node_modules", ".cache", "blast-radius");
+
+function cachePathFor(projectId: string) {
+  const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, "");
+  return safeId ? path.join(GRAPH_CACHE_DIR, `${safeId}.json`) : null;
+}
+
+function getCachedMemoryGraph(projectId: string): ProjectGraph | null {
+  const inMem = inMemoryGraphs.get(projectId);
+  if (inMem) return inMem;
+  const filePath = cachePathFor(projectId);
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8")) as ProjectGraph;
+    if (parsed && Array.isArray(parsed.nodes) && Array.isArray(parsed.links)) {
+      inMemoryGraphs.set(projectId, parsed);
+      return parsed;
+    }
+  } catch {
+    // Ignore corrupted cache entries.
+  }
+  return null;
+}
+
+function saveInMemoryGraph(projectId: string, graph: ProjectGraph) {
+  if (inMemoryGraphs.size >= MAX_MEMORY_GRAPHS) {
+    const oldestKey = inMemoryGraphs.keys().next().value;
+    if (oldestKey) inMemoryGraphs.delete(oldestKey);
+  }
+  inMemoryGraphs.set(projectId, graph);
+  const filePath = cachePathFor(projectId);
+  if (filePath) {
+    try {
+      fs.mkdirSync(GRAPH_CACHE_DIR, { recursive: true });
+      fs.writeFileSync(filePath, JSON.stringify(graph), "utf-8");
+    } catch {
+      // Non-fatal if disk cache cannot be written.
+    }
+  }
+}
 
 function hasNeo4jCredentials() {
   return Boolean(process.env.NEO4J_URI && process.env.NEO4J_USER && process.env.NEO4J_PASSWORD);
 }
 
+function shouldTryNeo4j() {
+  return hasNeo4jCredentials() && Date.now() >= neo4jBackoffUntil;
+}
+
+function markNeo4jUnavailable(error: unknown) {
+  neo4jBackoffUntil = Date.now() + NEO4J_BACKOFF_MS;
+  const message = error instanceof Error ? error.message : String(error);
+  console.warn(`[Neo4j] Unavailable (${message}); falling back to in-memory graph.`);
+}
+
 async function getDriver(): Promise<Driver | null> {
-  if (!hasNeo4jCredentials()) return null;
+  if (!shouldTryNeo4j()) return null;
   if (!driverPromise) {
     driverPromise = Promise.resolve(neo4j.driver(
       process.env.NEO4J_URI as string,
       neo4j.auth.basic(process.env.NEO4J_USER as string, process.env.NEO4J_PASSWORD as string),
-      { maxConnectionPoolSize: 20, connectionAcquisitionTimeout: 60_000, connectionTimeout: 30_000 },
+      { maxConnectionPoolSize: 20, connectionAcquisitionTimeout: 15_000, connectionTimeout: 10_000 },
     ));
   }
   return driverPromise;
@@ -165,7 +221,7 @@ function apiId(projectId: string, path: string, method: string, route: string, l
 function databaseId(projectId: string, path: string, operation: string, line: number) { return `${projectId}:database:${path}:${operation}:${line}`; }
 function testId(projectId: string, path: string) { return `${projectId}:test:${path}`; }
 
-function emptyGraph(source: "neo4j" | "demo", slug = "") : ProjectGraph {
+function emptyGraph(source: "neo4j" | "memory" | "demo", slug = "") : ProjectGraph {
   return { slug, source, stats: { files: 0, functions: 0, imports: 0, calls: 0, classes: 0, apis: 0, databases: 0, tests: 0 }, nodes: [], links: [] };
 }
 
@@ -409,18 +465,45 @@ async function readGraph(projectId: string): Promise<ProjectGraph> {
 export function isNeo4jAvailable() { return hasNeo4jCredentials(); }
 
 export async function analyzeSource({ repo, files, slug }: { repo?: string; files?: SourceFile[]; slug?: string }) {
-  if (!hasNeo4jCredentials()) return { projectId: "demo-checkout-service", graph: { ...demoGraph } };
+  if (!files?.length && !repo?.trim()) {
+    if (!hasNeo4jCredentials()) return { projectId: "demo-checkout-service", graph: { ...demoGraph } };
+    throw new Error("No JavaScript or TypeScript files were found to analyze.");
+  }
+
   const inputs = files?.length ? files : repo ? await loadGithubFiles(repo) : [];
   if (!inputs.length) throw new Error("No JavaScript or TypeScript files were found to analyze.");
+
   const projectId = randomUUID();
-  const graph = buildGraph(projectId, slug ?? repo?.split("/").pop()?.replace(/\.git$/, "") ?? "uploaded-repo", inputs);
-  await writeGraph(projectId, graph);
-  return { projectId, graph: await readGraph(projectId) };
+  const resolvedSlug = slug ?? (repo ? normalizeRepo(repo).name : "uploaded-repo");
+  const graph = buildGraph(projectId, resolvedSlug, inputs);
+
+  if (shouldTryNeo4j()) {
+    try {
+      await writeGraph(projectId, graph);
+      return { projectId, graph: await readGraph(projectId) };
+    } catch (error) {
+      markNeo4jUnavailable(error);
+    }
+  }
+
+  const memoryGraph: ProjectGraph = { ...graph, source: "memory" };
+  saveInMemoryGraph(projectId, memoryGraph);
+  return { projectId, graph: memoryGraph };
 }
 
 export async function getGraph(projectId: string) {
+  if (projectId === "demo-checkout-service") return { ...demoGraph };
+  const inMemory = getCachedMemoryGraph(projectId);
+  if (inMemory) return inMemory;
+  if (shouldTryNeo4j()) {
+    try {
+      return await readGraph(projectId);
+    } catch (error) {
+      markNeo4jUnavailable(error);
+    }
+  }
   if (!hasNeo4jCredentials()) return { ...demoGraph };
-  return readGraph(projectId);
+  throw new Error("Project graph not found. Please re-analyze the repository.");
 }
 
 export async function seedDemo() {
@@ -477,65 +560,169 @@ function setCachedSimulation(key: string, result: ImpactResult): void {
   simulationCache.set(key, { timestamp: Date.now(), result });
 }
 
-function buildDemoImpact(selectedId: string, changeType: ChangeType): ImpactResult {
-  const selected = demoGraph.nodes.find((node) => node.id === selectedId) ?? null;
-  const callers = demoGraph.links.filter((link) => link.to === selectedId).map((link) => demoGraph.nodes.find((node) => node.id === link.from)).filter(Boolean) as FunctionNode[];
-  const callees = demoGraph.links.filter((link) => link.from === selectedId).map((link) => demoGraph.nodes.find((node) => node.id === link.to)).filter(Boolean) as FunctionNode[];
-  const reverse = new Map<string, string[]>();
-  for (const link of demoGraph.links) reverse.set(link.to, [...(reverse.get(link.to) ?? []), link.from]);
-  const all = new Set<string>();
-  const queue = callers.map((node) => node.id);
-  while (queue.length) { const current = queue.shift(); if (!current || all.has(current)) continue; all.add(current); queue.push(...(reverse.get(current) ?? [])); }
-  const affectedFunctions = demoGraph.nodes.filter((node) => all.has(node.id));
+function buildInMemoryImpact(graph: ProjectGraph, selectedId: string, changeType: ChangeType): ImpactResult {
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const selected = graph.nodes.find((node) => node.id === selectedId) ?? null;
+  if (!selected) throw new Error("Selected function was not found in the project graph.");
+
+  const callsLinks = graph.links.filter((link) => link.kind === "CALLS" || !link.kind);
+  const incomingCalls = new Map<string, string[]>();
+  const outgoingCalls = new Map<string, string[]>();
+  for (const link of callsLinks) {
+    incomingCalls.set(link.to, [...(incomingCalls.get(link.to) ?? []), link.from]);
+    outgoingCalls.set(link.from, [...(outgoingCalls.get(link.from) ?? []), link.to]);
+  }
+
+  const directCallers = [...new Set(incomingCalls.get(selectedId) ?? [])]
+    .map((id) => nodeById.get(id))
+    .filter((node): node is FunctionNode => Boolean(node && (node.label === "Function" || !node.label)));
+  const directCallees = [...new Set(outgoingCalls.get(selectedId) ?? [])]
+    .map((id) => nodeById.get(id))
+    .filter((node): node is FunctionNode => Boolean(node && (node.label === "Function" || !node.label)));
+
+  const dependentSet = new Set<string>();
+  let dependencyDepth = 0;
+  const bfsQueue: Array<{ id: string; depth: number }> = directCallers.map((node) => ({ id: node.id, depth: 1 }));
+  while (bfsQueue.length) {
+    const item = bfsQueue.shift();
+    if (!item || item.id === selectedId || dependentSet.has(item.id)) continue;
+    dependentSet.add(item.id);
+    if (item.depth > dependencyDepth) dependencyDepth = item.depth;
+    if (item.depth < 6) {
+      for (const callerId of incomingCalls.get(item.id) ?? []) {
+        if (callerId !== selectedId && !dependentSet.has(callerId)) {
+          bfsQueue.push({ id: callerId, depth: item.depth + 1 });
+        }
+      }
+    }
+  }
+
   const impactPaths: ImpactPath[] = [];
-  let pathIdx = 0;
-  for (const caller of callers.slice(0, 5)) {
-    if (selected) {
+  const pathQueue: string[][] = [[selectedId]];
+  while (pathQueue.length && impactPaths.length < 40) {
+    const currentPath = pathQueue.shift()!;
+    const head = currentPath[0];
+    if (currentPath.length - 1 >= 6) continue;
+    for (const callerId of incomingCalls.get(head) ?? []) {
+      if (currentPath.includes(callerId)) continue;
+      const callerNode = nodeById.get(callerId);
+      if (!callerNode || (callerNode.label && callerNode.label !== "Function")) continue;
+      const nextPath = [callerId, ...currentPath];
+      const pathNodes = nextPath.map((id) => nodeById.get(id)).filter((node): node is FunctionNode => Boolean(node));
       impactPaths.push({
-        id: `path-${pathIdx++}`,
-        nodeIds: [caller.id, selected.id],
-        nodes: [caller, selected],
-        relations: ["CALLS"],
-        label: `${caller.name} → ${selected.name}`,
+        id: `path-${impactPaths.length}`,
+        nodeIds: pathNodes.map((node) => node.id),
+        nodes: pathNodes,
+        relations: pathNodes.slice(1).map(() => "CALLS"),
+        label: pathNodes.map((node) => node.name).filter(Boolean).join(" → "),
       });
-    }
-  }
-  for (const fn of affectedFunctions.slice(0, 5)) {
-    if (callers.some((c) => c.id === fn.id)) continue;
-    const intermediate = callers.find((c) =>
-      demoGraph.links.some((l) => l.from === fn.id && l.to === c.id)
-    );
-    if (intermediate && selected) {
-      impactPaths.push({
-        id: `path-${pathIdx++}`,
-        nodeIds: [fn.id, intermediate.id, selected.id],
-        nodes: [fn, intermediate, selected],
-        relations: ["CALLS", "CALLS"],
-        label: `${fn.name} → ${intermediate.name} → ${selected.name}`,
-      });
+      if (impactPaths.length >= 40) break;
+      pathQueue.push(nextPath);
     }
   }
 
-  const filePaths = [...new Set([selected?.file, ...affectedFunctions.map((n) => n.file)].filter(Boolean) as string[])];
-  const affectedFiles: FunctionNode[] = filePaths.map((file) => ({
-    id: file,
-    name: file.split("/").pop() ?? file,
-    file,
-    line: 1,
-    kind: "file",
-    label: "File",
+  const extraIds = new Set<string>();
+  if (changeType === "rename") {
+    const selectedFiles = graph.links
+      .filter((link) => (link.kind === "DEFINES" || link.kind === "CONTAINS") && link.to === selectedId)
+      .map((link) => link.from)
+      .filter((id) => nodeById.get(id)?.label === "File");
+    const importingFiles = new Set<string>();
+    const fileQueue = [...selectedFiles];
+    const visitedFiles = new Set<string>(selectedFiles);
+    while (fileQueue.length) {
+      const targetFile = fileQueue.shift()!;
+      for (const link of graph.links) {
+        if (link.kind === "IMPORTS" && link.to === targetFile && !visitedFiles.has(link.from)) {
+          visitedFiles.add(link.from);
+          importingFiles.add(link.from);
+          fileQueue.push(link.from);
+        }
+      }
+    }
+    for (const link of graph.links) {
+      if ((link.kind === "DEFINES" || link.kind === "CONTAINS") && importingFiles.has(link.from)) {
+        const fnNode = nodeById.get(link.to);
+        if (fnNode && fnNode.label === "Function" && fnNode.id !== selectedId) {
+          extraIds.add(fnNode.id);
+        }
+      }
+    }
+  }
+
+  const allDependentIds = [...new Set([...dependentSet, ...extraIds])];
+  const affectedFunctions = allDependentIds
+    .map((id) => nodeById.get(id))
+    .filter((node): node is FunctionNode => Boolean(node && (node.label === "Function" || !node.label) && node.id !== selectedId));
+
+  let affectedFiles: FunctionNode[];
+  let affectedClasses: FunctionNode[];
+  let affectedApis: FunctionNode[];
+  let affectedDatabases: FunctionNode[];
+  let affectedTests: FunctionNode[];
+
+  if (graph.source === "demo") {
+    const filePaths = [...new Set([selected.file, ...affectedFunctions.map((n) => n.file)].filter(Boolean))];
+    affectedFiles = filePaths.map((file) => ({
+      id: file,
+      name: file.split("/").pop() ?? file,
+      file,
+      line: 1,
+      kind: "file",
+      label: "File",
+    }));
+    affectedClasses = [];
+    affectedApis = affectedFunctions.filter((node) => node.kind === "route");
+    affectedDatabases = affectedFunctions.filter((node) => node.file.startsWith("db/"));
+    affectedTests = [];
+  } else {
+    const entityIds = new Set([selectedId, ...allDependentIds]);
+    const collectNodes = (ids: Set<string>, label: GraphLabel) =>
+      [...ids].map((id) => nodeById.get(id)).filter((node): node is FunctionNode => Boolean(node && node.label === label));
+    const fileIds = new Set<string>();
+    const classIds = new Set<string>();
+    const apiIds = new Set<string>();
+    const dbIds = new Set<string>();
+    const testIds = new Set<string>();
+    for (const link of graph.links) {
+      if ((link.kind === "DEFINES" || link.kind === "CONTAINS") && entityIds.has(link.to)) fileIds.add(link.from);
+      if (link.kind === "DEFINES" && entityIds.has(link.to)) classIds.add(link.from);
+      if (link.kind === "EXPOSES" && entityIds.has(link.to)) apiIds.add(link.from);
+      if (link.kind === "USES" && entityIds.has(link.from)) dbIds.add(link.to);
+      if (link.kind === "TESTED_BY" && entityIds.has(link.from)) testIds.add(link.to);
+    }
+    affectedFiles = collectNodes(fileIds, "File");
+    affectedClasses = collectNodes(classIds, "Class");
+    affectedApis = collectNodes(apiIds, "API");
+    affectedDatabases = collectNodes(dbIds, "Database");
+    affectedTests = collectNodes(testIds, "Test");
+  }
+
+  const scopeIds = new Set([
+    selectedId,
+    ...directCallers.map((n) => n.id),
+    ...directCallees.map((n) => n.id),
+    ...affectedFunctions.map((n) => n.id),
+    ...affectedFiles.map((n) => n.id),
+    ...affectedClasses.map((n) => n.id),
+    ...affectedApis.map((n) => n.id),
+    ...affectedDatabases.map((n) => n.id),
+    ...affectedTests.map((n) => n.id),
+  ]);
+  const beforeNodes = graph.nodes.filter((n) => scopeIds.has(n.id));
+  const rawScopeLinks = graph.links.filter((l) => scopeIds.has(l.from) && scopeIds.has(l.to));
+  const beforeLinks: GraphLink[] = [...new Map(rawScopeLinks.map((l) => [`${l.from}|${l.to}|${l.kind}`, l])).values()].map((l) => ({
+    ...l,
+    state: (changeType === "remove" && (l.from === selectedId || l.to === selectedId)
+      ? "removed"
+      : changeType === "rename" && (l.from === selectedId || l.to === selectedId)
+      ? "affected"
+      : "existing") as "removed" | "affected" | "existing",
   }));
-  const affectedApis = affectedFunctions.filter((node) => node.kind === "route");
-  const affectedDatabases = affectedFunctions.filter((node) => node.file.startsWith("db/"));
-
-  // Build realistic snapshots for demo graph
-  const scopeIds = new Set([selectedId, ...callers.map((n) => n.id), ...callees.map((n) => n.id), ...affectedFunctions.map((n) => n.id)]);
-  const beforeNodes = demoGraph.nodes.filter((n) => scopeIds.has(n.id));
-  const beforeLinks = demoGraph.links.filter((l) => scopeIds.has(l.from) && scopeIds.has(l.to));
   const before: ImpactSnapshot = {
     nodes: beforeNodes,
     links: beforeLinks,
-    note: "Demo graph relationships before mutation.",
+    note: graph.source === "demo" ? "Demo graph relationships before mutation." : "Current AST dependency relationships.",
   };
 
   const afterNodes = changeType === "remove" ? beforeNodes.filter((n) => n.id !== selectedId) : beforeNodes;
@@ -561,29 +748,29 @@ function buildDemoImpact(selectedId: string, changeType: ChangeType): ImpactResu
     selectedId,
     selected,
     changeType,
-    directCallers: callers,
-    directCallees: callees,
-    directImpactIds: callers.map((node) => node.id),
-    transitiveImpactIds: affectedFunctions.filter((node) => !callers.some((caller) => caller.id === node.id)).map((node) => node.id),
+    directCallers,
+    directCallees,
+    directImpactIds: directCallers.map((node) => node.id),
+    transitiveImpactIds: affectedFunctions.filter((node) => !directCallers.some((caller) => caller.id === node.id)).map((node) => node.id),
     affectedIds: affectedFunctions.map((node) => node.id),
     affectedFunctions,
     affectedFiles,
-    affectedClasses: [],
+    affectedClasses,
     affectedApis,
     affectedDatabases,
-    affectedTests: [],
+    affectedTests,
     impactPaths,
     totals: {
       functions: affectedFunctions.length,
       files: affectedFiles.length,
-      classes: 0,
+      classes: affectedClasses.length,
       apis: affectedApis.length,
       databases: affectedDatabases.length,
-      tests: 0,
+      tests: affectedTests.length,
     },
   };
-  const riskFactors = riskFor(base, affectedFunctions.length ? 2 : 0);
-  const result = { ...base, riskFactors, before, after, noTestsDetected: true };
+  const riskFactors = riskFor(base, dependencyDepth);
+  const result = { ...base, riskFactors, before, after, noTestsDetected: affectedTests.length === 0 };
   return { ...result, deterministicSummary: summaryFor(result) };
 }
 
@@ -609,13 +796,20 @@ export async function simulateChange(projectId: string, selectedId: string, chan
   const cached = getCachedSimulation(cacheKey);
   if (cached) return cached;
 
-  if (!hasNeo4jCredentials()) {
-    const demoResult = buildDemoImpact(selectedId, changeType);
+  const inMemory = getCachedMemoryGraph(projectId);
+  if (inMemory) {
+    const result = buildInMemoryImpact(inMemory, selectedId, changeType);
+    setCachedSimulation(cacheKey, result);
+    return result;
+  }
+
+  if (projectId === "demo-checkout-service" || !hasNeo4jCredentials()) {
+    const demoResult = buildInMemoryImpact(demoGraph, selectedId, changeType);
     setCachedSimulation(cacheKey, demoResult);
     return demoResult;
   }
   const driver = await getDriver();
-  if (!driver) throw new Error("Neo4j AuraDB credentials are not configured.");
+  if (!driver) throw new Error("Neo4j AuraDB is unreachable and this project is not cached in memory. Please re-analyze the repository.");
   const session = driver.session();
   try {
     const selectedResult = await session.run("MATCH (selected:Function { projectId: $projectId, id: $selectedId }) RETURN selected, labels(selected) AS labels", { projectId, selectedId });
