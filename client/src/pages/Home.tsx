@@ -58,6 +58,21 @@ function getNodeKindMeta(node: FunctionNode): NodeKindMeta {
   const name = node.name.toLowerCase();
   const kind = (node.kind || "").toLowerCase();
 
+  if (node.label === "API") {
+    return { tag: "API", category: "HTTP Endpoint", accentColor: "#38bdf8", bgLight: "rgba(56, 189, 248, 0.16)", tagWidth: 32 };
+  }
+  if (node.label === "Database") {
+    return { tag: "DB OP", category: "Database Operation", accentColor: "#34d399", bgLight: "rgba(52, 211, 153, 0.16)", tagWidth: 42 };
+  }
+  if (node.label === "Test") {
+    return { tag: "TEST", category: "Test Suite", accentColor: "#c084fc", bgLight: "rgba(192, 132, 252, 0.16)", tagWidth: 36 };
+  }
+  if (node.label === "Class") {
+    return { tag: "CLASS", category: "Class Definition", accentColor: "#fbbf24", bgLight: "rgba(251, 191, 36, 0.16)", tagWidth: 42 };
+  }
+  if (node.label === "File") {
+    return { tag: "FILE", category: "Source File", accentColor: "#94a3b8", bgLight: "rgba(148, 163, 184, 0.16)", tagWidth: 36 };
+  }
   if (kind === "route" || file.includes("routes/") || file.includes("api/") || file.includes("controller")) {
     return { tag: "ROUTE", category: "API Route", accentColor: "#38bdf8", bgLight: "rgba(56, 189, 248, 0.16)", tagWidth: 44 };
   }
@@ -77,6 +92,51 @@ function getNodeKindMeta(node: FunctionNode): NodeKindMeta {
     return { tag: "SERVICE", category: "Domain Service", accentColor: "#c084fc", bgLight: "rgba(192, 132, 252, 0.16)", tagWidth: 50 };
   }
   return { tag: "UTIL", category: "Utility Function", accentColor: "#94a3b8", bgLight: "rgba(148, 163, 184, 0.16)", tagWidth: 36 };
+}
+
+function hexPolygonPoints(w: number, h: number, chamfer: number): string {
+  const cy = h / 2;
+  return `${chamfer},0 ${w - chamfer},0 ${w},${cy} ${w - chamfer},${h} ${chamfer},${h} 0,${cy}`;
+}
+
+function hexGuidePoints(cx: number, cy: number, rx: number, ry: number): string {
+  return Array.from({ length: 6 }, (_, idx) => {
+    const angle = (Math.PI / 3) * idx;
+    return `${(cx + rx * Math.cos(angle)).toFixed(1)},${(cy + ry * Math.sin(angle)).toFixed(1)}`;
+  }).join(" ");
+}
+
+function hexBorderPoint(cx: number, cy: number, tx: number, ty: number, w: number, h: number, chamfer: number): NodePos {
+  const dx = tx - cx;
+  const dy = ty - cy;
+  if (Math.hypot(dx, dy) < 1e-4) return { x: cx, y: cy };
+  const hw = w / 2;
+  const hh = h / 2;
+  const cw = hw - chamfer;
+  const verts: Array<[number, number]> = [
+    [-cw, -hh],
+    [cw, -hh],
+    [hw, 0],
+    [cw, hh],
+    [-cw, hh],
+    [-hw, 0],
+  ];
+  let bestT = Infinity;
+  for (let i = 0; i < verts.length; i++) {
+    const [ax, ay] = verts[i];
+    const [bx, by] = verts[(i + 1) % verts.length];
+    const ex = bx - ax;
+    const ey = by - ay;
+    const denom = dx * ey - dy * ex;
+    if (Math.abs(denom) < 1e-6) continue;
+    const t = (ax * ey - ay * ex) / denom;
+    const s = (ax * dy - ay * dx) / denom;
+    if (t > 0 && s >= -1e-4 && s <= 1 + 1e-4 && t < bestT) {
+      bestT = t;
+    }
+  }
+  if (!Number.isFinite(bestT)) return { x: cx, y: cy };
+  return { x: cx + bestT * dx, y: cy + bestT * dy };
 }
 
 interface GraphCanvasProps {
@@ -102,8 +162,9 @@ function GraphCanvas({
   const height = 620;
   const centerX = width / 2;
   const centerY = height / 2;
-  const CARD_W = 186;
-  const CARD_H = 58;
+  const HEX_W = 166;
+  const HEX_H = 68;
+  const HEX_CHAMFER = 18;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -132,16 +193,23 @@ function GraphCanvas({
     setZoom(1);
   }, [graph.slug]);
 
-  // Direct callers and callees for the selected node
+  const nodeById = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph.nodes]);
+
+  const callLinks = useMemo(
+    () => graph.links.filter((l) => !l.kind || l.kind === "CALLS"),
+    [graph.links]
+  );
+
+  // Direct callers and callees for the selected node (CALLS edges only)
   const directCallers = useMemo(() => {
     if (!selectedId) return new Set<string>();
-    return new Set(graph.links.filter((l) => l.to === selectedId).map((l) => l.from));
-  }, [graph.links, selectedId]);
+    return new Set(callLinks.filter((l) => l.to === selectedId).map((l) => l.from));
+  }, [callLinks, selectedId]);
 
   const directCallees = useMemo(() => {
     if (!selectedId) return new Set<string>();
-    return new Set(graph.links.filter((l) => l.from === selectedId).map((l) => l.to));
-  }, [graph.links, selectedId]);
+    return new Set(callLinks.filter((l) => l.from === selectedId).map((l) => l.to));
+  }, [callLinks, selectedId]);
 
   // Transitive affected nodes
   const transitiveAffected = useMemo(() => {
@@ -155,100 +223,154 @@ function GraphCanvas({
     return res;
   }, [affectedIds, directCallees, directCallers, selectedId]);
 
-  // Calculate default deterministic positions
-  const defaultPositions = useMemo(() => {
-    const pos = new Map<string, NodePos>();
-    const allNodes = graph.nodes;
-    if (allNodes.length === 0) return pos;
+  // Scope the canvas to an understandable, connected subgraph rather than stacking hundreds of unrelated cards
+  const visibleGraph = useMemo(() => {
+    const queryLower = spotlight.trim().toLowerCase();
+    const contextNodes = new Map<string, string>();
 
-    if (viewMode === "blast" && selectedId) {
-      // 1. Center the selected node
-      pos.set(selectedId, { x: centerX, y: centerY - 15 });
+    if (viewMode === "blast" && selectedId && nodeById.has(selectedId)) {
+      const visibleIds = new Set<string>([selectedId]);
+      directCallers.forEach((id) => visibleIds.add(id));
+      directCallees.forEach((id) => visibleIds.add(id));
+      Array.from(transitiveAffected).slice(0, 16).forEach((id) => visibleIds.add(id));
 
-      // 2. Direct callers on the left (x = centerX - 260)
-      const callersArr = Array.from(directCallers);
-      callersArr.forEach((id, idx) => {
-        const total = callersArr.length;
-        const spread = (idx - (total - 1) / 2) * Math.min(74, 460 / Math.max(1, total));
-        pos.set(id, { x: centerX - 260, y: centerY - 15 + spread });
-      });
-
-      // 3. Direct callees on the right (x = centerX + 260)
-      const calleesArr = Array.from(directCallees);
-      calleesArr.forEach((id, idx) => {
-        const total = calleesArr.length;
-        const spread = (idx - (total - 1) / 2) * Math.min(74, 460 / Math.max(1, total));
-        pos.set(id, { x: centerX + 260, y: centerY - 15 + spread });
-      });
-
-      // 4. Transitive affected nodes further left (x = centerX - 470)
-      const transArr = Array.from(transitiveAffected);
-      transArr.forEach((id, idx) => {
-        const total = transArr.length;
-        const spread = (idx - (total - 1) / 2) * Math.min(72, 460 / Math.max(1, total));
-        pos.set(id, { x: centerX - 470, y: centerY - 15 + spread });
-      });
-
-      // 5. Unrelated nodes arranged neatly along the bottom tray so the blast flow remains clean
-      const placed = new Set([selectedId, ...callersArr, ...calleesArr, ...transArr]);
-      const unrelated = allNodes.filter((n) => !placed.has(n.id));
-      unrelated.forEach((node, idx) => {
-        const total = unrelated.length;
-        const xStep = (width - 240) / Math.max(1, total - 1);
-        const xPos = total === 1 ? centerX : 120 + idx * xStep;
-        pos.set(node.id, { x: xPos, y: height - 32 });
-      });
-    } else {
-      // Full graph mode: 4 clean architectural tiers based on in/out degrees & roles
-      const inDeg = new Map<string, number>();
-      const outDeg = new Map<string, number>();
-      allNodes.forEach((n) => {
-        inDeg.set(n.id, 0);
-        outDeg.set(n.id, 0);
-      });
-      graph.links.forEach((l) => {
-        outDeg.set(l.from, (outDeg.get(l.from) || 0) + 1);
-        inDeg.set(l.to, (inDeg.get(l.to) || 0) + 1);
-      });
-
-      const tier0: string[] = []; // Routes & Handlers & Root callers
-      const tier1: string[] = []; // Core Services
-      const tier2: string[] = []; // Domain Modules
-      const tier3: string[] = []; // Leaf callees & Utilities
-
-      allNodes.forEach((n) => {
-        const i = inDeg.get(n.id) || 0;
-        const o = outDeg.get(n.id) || 0;
-        const kind = (n.kind || "").toLowerCase();
-        const file = n.file.toLowerCase();
-
-        if (kind === "route" || kind === "handler" || file.includes("routes/") || (i === 0 && o > 0)) {
-          tier0.push(n.id);
-        } else if (kind === "job" || (o === 0 && i > 0) || file.includes("db/") || kind === "utility") {
-          tier3.push(n.id);
-        } else if (o > i) {
-          tier1.push(n.id);
-        } else {
-          tier2.push(n.id);
+      const extraLinks: GraphLink[] = [];
+      for (const link of graph.links) {
+        if (link.kind === "EXPOSES" && link.to === selectedId && contextNodes.size < 6) {
+          visibleIds.add(link.from);
+          contextNodes.set(link.from, "API");
+          extraLinks.push(link);
+        } else if (link.kind === "USES" && link.from === selectedId && contextNodes.size < 6) {
+          visibleIds.add(link.to);
+          contextNodes.set(link.to, "DB");
+          extraLinks.push(link);
+        } else if (link.kind === "TESTED_BY" && link.from === selectedId && contextNodes.size < 6) {
+          visibleIds.add(link.to);
+          contextNodes.set(link.to, "TEST");
+          extraLinks.push(link);
         }
-      });
+      }
 
-      const assignColumn = (nodes: string[], xCol: number) => {
-        const total = nodes.length;
-        nodes.forEach((id, idx) => {
-          const spread = (idx - (total - 1) / 2) * Math.min(74, 500 / Math.max(1, total));
-          pos.set(id, { x: xCol, y: centerY + spread });
-        });
-      };
+      if (queryLower) {
+        graph.nodes
+          .filter(isFunction)
+          .filter((n) => n.name.toLowerCase().includes(queryLower) || n.file.toLowerCase().includes(queryLower))
+          .slice(0, 8)
+          .forEach((n) => visibleIds.add(n.id));
+      }
 
-      assignColumn(tier0, 155);
-      assignColumn(tier1, 445);
-      assignColumn(tier2, 735);
-      assignColumn(tier3, 1025);
+      const nodes = Array.from(visibleIds)
+        .map((id) => nodeById.get(id))
+        .filter((n): n is FunctionNode => Boolean(n));
+      const links = [
+        ...callLinks.filter((l) => visibleIds.has(l.from) && visibleIds.has(l.to)),
+        ...extraLinks,
+      ];
+      return { nodes, links, contextNodes };
     }
 
+    // Overview / Full Graph mode: rank connected Function nodes so the constellation stays readable
+    const fnNodes = graph.nodes.filter(isFunction);
+    const degree = new Map<string, number>();
+    fnNodes.forEach((n) => degree.set(n.id, 0));
+    callLinks.forEach((l) => {
+      if (degree.has(l.from)) degree.set(l.from, (degree.get(l.from) || 0) + 1);
+      if (degree.has(l.to)) degree.set(l.to, (degree.get(l.to) || 0) + 1);
+    });
+
+    const maxCount = viewMode === "full" ? 30 : 22;
+    const ranked = [...fnNodes].sort((a, b) => (degree.get(b.id) || 0) - (degree.get(a.id) || 0));
+    const chosen = new Map<string, FunctionNode>();
+    if (selectedId && nodeById.has(selectedId)) {
+      chosen.set(selectedId, nodeById.get(selectedId)!);
+    }
+    if (queryLower) {
+      ranked
+        .filter((n) => n.name.toLowerCase().includes(queryLower) || n.file.toLowerCase().includes(queryLower))
+        .slice(0, maxCount)
+        .forEach((n) => chosen.set(n.id, n));
+    }
+    for (const node of ranked) {
+      if (chosen.size >= maxCount) break;
+      chosen.set(node.id, node);
+    }
+
+    const nodes = Array.from(chosen.values());
+    const visibleIds = new Set(nodes.map((n) => n.id));
+    const links = callLinks.filter((l) => visibleIds.has(l.from) && visibleIds.has(l.to));
+    return { nodes, links, contextNodes };
+  }, [callLinks, directCallees, directCallers, graph.links, graph.nodes, nodeById, selectedId, spotlight, transitiveAffected, viewMode]);
+
+  // Calculate concentric circular / hexagonal positions
+  const defaultPositions = useMemo(() => {
+    const pos = new Map<string, NodePos>();
+    const nodes = visibleGraph.nodes;
+    if (nodes.length === 0) return pos;
+
+    const placeArc = (ids: string[], rx: number, ry: number, startDeg: number, endDeg: number) => {
+      if (ids.length === 0) return;
+      if (ids.length === 1) {
+        const mid = ((startDeg + endDeg) / 2) * (Math.PI / 180);
+        pos.set(ids[0], { x: centerX + rx * Math.cos(mid), y: centerY + ry * Math.sin(mid) });
+        return;
+      }
+      ids.forEach((id, idx) => {
+        const ratio = idx / (ids.length - 1);
+        const angle = (startDeg + ratio * (endDeg - startDeg)) * (Math.PI / 180);
+        pos.set(id, { x: centerX + rx * Math.cos(angle), y: centerY + ry * Math.sin(angle) });
+      });
+    };
+
+    const placeRing = (ids: string[], rx: number, ry: number, offsetDeg = -90) => {
+      ids.forEach((id, idx) => {
+        const angle = ((offsetDeg + (360 * idx) / ids.length) * Math.PI) / 180;
+        pos.set(id, { x: centerX + rx * Math.cos(angle), y: centerY + ry * Math.sin(angle) });
+      });
+    };
+
+    if (viewMode === "blast" && selectedId && pos.size === 0 && nodeById.has(selectedId)) {
+      pos.set(selectedId, { x: centerX, y: centerY });
+
+      const callersArr = nodes.filter((n) => directCallers.has(n.id)).map((n) => n.id);
+      const calleesArr = nodes.filter((n) => directCallees.has(n.id)).map((n) => n.id);
+      const transArr = nodes.filter((n) => transitiveAffected.has(n.id)).map((n) => n.id);
+      const ctxArr = nodes.filter((n) => visibleGraph.contextNodes.has(n.id)).map((n) => n.id);
+      const extraArr = nodes
+        .filter((n) => n.id !== selectedId && !directCallers.has(n.id) && !directCallees.has(n.id) && !transitiveAffected.has(n.id) && !visibleGraph.contextNodes.has(n.id))
+        .map((n) => n.id);
+
+      // Inner orbit: direct callers (left arc) & direct callees (right arc) & context (top/bottom)
+      placeArc(callersArr, 255, 182, 130, 230);
+      placeArc(calleesArr, 255, 182, -50, 50);
+      placeArc(ctxArr, 230, 195, -110, -70);
+
+      // Outer orbit: transitive blast radius & spotlight matches
+      if (transArr.length <= 6) {
+        placeArc(transArr, 455, 240, 118, 242);
+      } else {
+        placeRing(transArr, 455, 240, 180);
+      }
+      if (extraArr.length > 0) {
+        placeArc(extraArr, 455, 240, -60, 60);
+      }
+      return pos;
+    }
+
+    // Concentric circular / hexagonal rings for full graph or unselected state
+    const inner = nodes.slice(0, Math.min(6, nodes.length)).map((n) => n.id);
+    const middle = nodes.slice(6, Math.min(18, nodes.length)).map((n) => n.id);
+    const outer = nodes.slice(18).map((n) => n.id);
+
+    if (inner.length === 1) {
+      pos.set(inner[0], { x: centerX, y: centerY });
+    } else {
+      placeRing(inner, 155, 115, -90);
+    }
+    placeRing(middle, 330, 200, -60);
+    placeRing(outer, 480, 258, -75);
+
     return pos;
-  }, [centerX, centerY, directCallees, directCallers, graph.links, graph.nodes, height, selectedId, transitiveAffected, viewMode, width]);
+  }, [centerX, centerY, directCallees, directCallers, nodeById, selectedId, transitiveAffected, viewMode, visibleGraph.contextNodes, visibleGraph.nodes]);
 
   // Helper to get active position (custom or default)
   const getNodePos = useCallback((id: string): NodePos => {
@@ -458,104 +580,76 @@ function GraphCanvas({
           </defs>
 
           <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
-            {/* Architectural Swimlanes / Stage Guides in Background */}
-            {viewMode === "blast" && selectedId && (
+            {/* Concentric Hexagonal & Circular Radar Orbits */}
+            {viewMode === "blast" && selectedId ? (
               <g className="swimlanes">
-                {/* Upstream Callers Lane */}
-                <rect
-                  x={20}
-                  y={22}
-                  width={430}
-                  height={height - 90}
-                  rx="12"
+                <polygon
+                  points={hexGuidePoints(centerX, centerY, 470, 255)}
+                  fill="rgba(251, 113, 133, 0.015)"
+                  stroke="rgba(251, 113, 133, 0.14)"
+                  strokeDasharray="6 6"
+                />
+                <ellipse
+                  cx={centerX}
+                  cy={centerY}
+                  rx={455}
+                  ry={240}
+                  fill="none"
+                  stroke="rgba(148, 163, 184, 0.08)"
+                  strokeDasharray="4 6"
+                />
+                <polygon
+                  points={hexGuidePoints(centerX, centerY, 275, 195)}
                   fill="rgba(56, 189, 248, 0.02)"
-                  stroke="rgba(56, 189, 248, 0.12)"
+                  stroke="rgba(56, 189, 248, 0.16)"
                   strokeDasharray="5 5"
-                  className="swimlane-rect"
                 />
-                <text x={35} y={44} fill="#38bdf8" fontSize="10" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
-                  UPSTREAM BLAST RADIUS (AFFECTED CALLERS)
-                </text>
-                <text x={35} y={58} fill="#546b86" fontSize="8.5" className="swimlane-desc">
-                  Functions broken if signature or return type changes
-                </text>
-
-                {/* Center Target Lane */}
-                <rect
-                  x={490}
-                  y={22}
-                  width={200}
-                  height={height - 90}
-                  rx="12"
-                  fill="rgba(255, 180, 73, 0.03)"
+                <circle
+                  cx={centerX}
+                  cy={centerY}
+                  r={118}
+                  fill="rgba(255, 180, 73, 0.025)"
                   stroke="rgba(255, 180, 73, 0.22)"
-                  strokeDasharray="5 5"
-                  className="swimlane-rect"
+                  strokeDasharray="4 4"
                 />
-                <text x={590} y={44} textAnchor="middle" fill="var(--amber)" fontSize="10" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
+                <text x={centerX - 315} y={42} fill="#38bdf8" fontSize="9.5" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
+                  UPSTREAM CALLERS
+                </text>
+                <text x={centerX} y={42} textAnchor="middle" fill="var(--amber)" fontSize="9.5" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
                   ORIGIN / TARGET
                 </text>
-                <text x={590} y={58} textAnchor="middle" fill="#717f91" fontSize="8.5" className="swimlane-desc">
-                  Refactor candidate
-                </text>
-
-                {/* Downstream Callees Lane */}
-                <rect
-                  x={730}
-                  y={22}
-                  width={430}
-                  height={height - 90}
-                  rx="12"
-                  fill="rgba(52, 211, 153, 0.02)"
-                  stroke="rgba(52, 211, 153, 0.12)"
-                  strokeDasharray="5 5"
-                  className="swimlane-rect"
-                />
-                <text x={745} y={44} fill="#34d399" fontSize="10" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
-                  DOWNSTREAM CALLEES (DEPENDENCIES)
-                </text>
-                <text x={745} y={58} fill="#546b86" fontSize="8.5" className="swimlane-desc">
-                  Internal subroutines called by the target
-                </text>
-
-                {/* Unrelated Nodes Bottom Tray */}
-                <rect
-                  x={20}
-                  y={height - 56}
-                  width={width - 40}
-                  height={48}
-                  rx="8"
-                  fill="rgba(255, 255, 255, 0.015)"
-                  stroke="rgba(255, 255, 255, 0.05)"
-                />
-                <text x={35} y={height - 28} fill="#475569" fontSize="8.5" fontWeight="600" letterSpacing="0.06em">
-                  OTHER REPOSITORY FUNCTIONS (CLICK ANY CARD TO FOCUS)
+                <text x={centerX + 315} y={42} textAnchor="end" fill="#34d399" fontSize="9.5" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
+                  DOWNSTREAM CALLEES
                 </text>
               </g>
-            )}
-
-            {viewMode === "full" && (
+            ) : (
               <g className="swimlanes">
-                <rect x={30} y={22} width={250} height={height - 44} rx="12" fill="rgba(56,189,248,0.015)" stroke="rgba(56,189,248,0.08)" strokeDasharray="5 5" />
-                <text x={45} y={44} fill="#38bdf8" fontSize="10" fontWeight="700" letterSpacing="0.08em">1. ENTRYPOINTS & ROUTES</text>
-                <text x={45} y={58} fill="#546b86" fontSize="8.5">Public HTTP endpoints & event handlers</text>
-
-                <rect x={320} y={22} width={250} height={height - 44} rx="12" fill="rgba(192,132,252,0.015)" stroke="rgba(192,132,252,0.08)" strokeDasharray="5 5" />
-                <text x={335} y={44} fill="#c084fc" fontSize="10" fontWeight="700" letterSpacing="0.08em">2. CORE SERVICES</text>
-                <text x={335} y={58} fill="#546b86" fontSize="8.5">Business domain orchestrators</text>
-
-                <rect x={610} y={22} width={250} height={height - 44} rx="12" fill="rgba(129,140,248,0.015)" stroke="rgba(129,140,248,0.08)" strokeDasharray="5 5" />
-                <text x={625} y={44} fill="#818cf8" fontSize="10" fontWeight="700" letterSpacing="0.08em">3. DOMAIN MODULES</text>
-                <text x={625} y={58} fill="#546b86" fontSize="8.5">Specialized helpers & security</text>
-
-                <rect x={900} y={22} width={250} height={height - 44} rx="12" fill="rgba(52,211,153,0.015)" stroke="rgba(52,211,153,0.08)" strokeDasharray="5 5" />
-                <text x={915} y={44} fill="#34d399" fontSize="10" fontWeight="700" letterSpacing="0.08em">4. DATA & STORAGE</text>
-                <text x={915} y={58} fill="#546b86" fontSize="8.5">Database access & utilities</text>
+                <polygon
+                  points={hexGuidePoints(centerX, centerY, 495, 270)}
+                  fill="rgba(52, 211, 153, 0.012)"
+                  stroke="rgba(52, 211, 153, 0.11)"
+                  strokeDasharray="6 6"
+                />
+                <polygon
+                  points={hexGuidePoints(centerX, centerY, 340, 210)}
+                  fill="rgba(192, 132, 252, 0.014)"
+                  stroke="rgba(192, 132, 252, 0.12)"
+                  strokeDasharray="5 5"
+                />
+                <polygon
+                  points={hexGuidePoints(centerX, centerY, 175, 128)}
+                  fill="rgba(56, 189, 248, 0.02)"
+                  stroke="rgba(56, 189, 248, 0.16)"
+                  strokeDasharray="4 4"
+                />
+                <text x={centerX} y={36} textAnchor="middle" fill="#75d8ff" fontSize="9.5" fontWeight="700" letterSpacing="0.1em" className="swimlane-title">
+                  HEXAGONAL DEPENDENCY CONSTELLATION · CORE HUBS TO PERIPHERY
+                </text>
               </g>
             )}
 
-            {/* Smooth Bézier Curved Dependency Connectors */}
-            {graph.links.map((link) => {
+            {/* Curved Connectors Anchored to Hexagon Borders */}
+            {visibleGraph.links.map((link) => {
               const srcPos = getNodePos(link.from);
               const tgtPos = getNodePos(link.to);
               if (!srcPos || !tgtPos) return null;
@@ -571,53 +665,33 @@ function GraphCanvas({
                 !affectedIds.has(link.from) &&
                 !affectedIds.has(link.to);
 
-              let x1: number, y1: number, x2: number, y2: number;
-              let pathD: string;
-
-              if (tgtPos.x > srcPos.x + 30) {
-                // Left-to-right flow
-                x1 = srcPos.x + CARD_W / 2;
-                y1 = srcPos.y;
-                x2 = tgtPos.x - CARD_W / 2;
-                y2 = tgtPos.y;
-                const dx = Math.abs(x2 - x1);
-                const curvature = Math.max(30, dx * 0.45);
-                pathD = `M ${x1} ${y1} C ${x1 + curvature} ${y1}, ${x2 - curvature} ${y2}, ${x2} ${y2}`;
-              } else if (tgtPos.x < srcPos.x - 30) {
-                // Right-to-left backward call
-                x1 = srcPos.x - CARD_W / 2;
-                y1 = srcPos.y;
-                x2 = tgtPos.x + CARD_W / 2;
-                y2 = tgtPos.y;
-                const dx = Math.abs(x2 - x1);
-                const curvature = Math.max(30, dx * 0.45);
-                pathD = `M ${x1} ${y1} C ${x1 - curvature} ${y1}, ${x2 + curvature} ${y2}, ${x2} ${y2}`;
-              } else {
-                // Same column loop
-                x1 = srcPos.x + CARD_W / 2;
-                y1 = srcPos.y;
-                x2 = tgtPos.x + CARD_W / 2;
-                y2 = tgtPos.y;
-                const dy = Math.abs(y2 - y1);
-                const loopWidth = Math.max(35, Math.min(65, dy * 0.45));
-                pathD = `M ${x1} ${y1} C ${x1 + loopWidth} ${y1}, ${x2 + loopWidth} ${y2}, ${x2} ${y2}`;
-              }
+              const p1 = hexBorderPoint(srcPos.x, srcPos.y, tgtPos.x, tgtPos.y, HEX_W, HEX_H, HEX_CHAMFER);
+              const p2 = hexBorderPoint(tgtPos.x, tgtPos.y, srcPos.x, srcPos.y, HEX_W, HEX_H, HEX_CHAMFER);
+              const mx = (p1.x + p2.x) / 2;
+              const my = (p1.y + p2.y) / 2;
+              const dx = p2.x - p1.x;
+              const dy = p2.y - p1.y;
+              const len = Math.hypot(dx, dy) || 1;
+              const curveOffset = Math.min(24, len * 0.12);
+              const cx = mx - (dy / len) * curveOffset;
+              const cy = my + (dx / len) * curveOffset;
+              const pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
 
               let linkClass = "graph-link";
               let markerId = "url(#arrow-default)";
               let streamClass = "";
 
-              if (isDirectCall) {
+              if (link.to === selectedId && isDirectCall) {
                 linkClass += " active";
                 markerId = "url(#arrow-amber)";
                 streamClass = "flow-stream";
+              } else if (link.from === selectedId) {
+                linkClass += " callee-path";
+                markerId = "url(#arrow-green)";
               } else if (isAffectedLink) {
                 linkClass += " affected-path";
                 markerId = "url(#arrow-cyan)";
                 streamClass = "flow-stream cyan-stream";
-              } else if (link.from === selectedId) {
-                linkClass += " callee-path";
-                markerId = "url(#arrow-green)";
               } else if (transitiveAffected.has(link.from) || transitiveAffected.has(link.to)) {
                 linkClass += " transitive-path";
                 markerId = "url(#arrow-danger)";
@@ -628,7 +702,7 @@ function GraphCanvas({
               }
 
               return (
-                <g key={`${link.from}->${link.to}`}>
+                <g key={`${link.from}->${link.to}:${link.kind ?? ""}`}>
                   <path
                     d={pathD}
                     className={linkClass}
@@ -642,8 +716,8 @@ function GraphCanvas({
               );
             })}
 
-            {/* Professional Interactive Node Cards */}
-            {graph.nodes.map((node) => {
+            {/* Interactive Hexagon Nodes */}
+            {visibleGraph.nodes.map((node) => {
               const pos = getNodePos(node.id);
               if (!pos) return null;
 
@@ -652,6 +726,7 @@ function GraphCanvas({
               const isCaller = directCallers.has(node.id);
               const isCallee = directCallees.has(node.id);
               const isTransitive = transitiveAffected.has(node.id);
+              const contextRole = visibleGraph.contextNodes.get(node.id);
               const isDragging = draggingNodeId === node.id;
 
               const isQuiet =
@@ -660,37 +735,43 @@ function GraphCanvas({
                 !isSelected &&
                 !isAffected &&
                 !isCaller &&
-                !isCallee;
+                !isCallee &&
+                !contextRole;
 
               const meta = getNodeKindMeta(node);
               const isMatchSpotlight = spotlight
                 ? node.name.toLowerCase().includes(spotlight.toLowerCase()) || node.file.toLowerCase().includes(spotlight.toLowerCase())
                 : true;
 
-              let borderColor = "rgba(165, 183, 208, 0.16)";
+              let borderColor = "rgba(165, 183, 208, 0.24)";
               let statusBadge: { label: string; bg: string; color: string; width: number } | null = null;
 
               if (isSelected) {
                 borderColor = "#ffb449";
-                statusBadge = { label: "TARGET", bg: "rgba(255, 180, 73, 0.22)", color: "#ffb449", width: 48 };
+                statusBadge = { label: "TARGET", bg: "rgba(255, 180, 73, 0.22)", color: "#ffb449", width: 46 };
               } else if (isCaller) {
                 borderColor = "#38bdf8";
-                statusBadge = { label: "CALLER", bg: "rgba(56, 189, 248, 0.2)", color: "#38bdf8", width: 48 };
+                statusBadge = { label: "CALLER", bg: "rgba(56, 189, 248, 0.2)", color: "#38bdf8", width: 46 };
               } else if (isCallee) {
                 borderColor = "#34d399";
-                statusBadge = { label: "CALLEE", bg: "rgba(52, 211, 153, 0.2)", color: "#34d399", width: 48 };
+                statusBadge = { label: "CALLEE", bg: "rgba(52, 211, 153, 0.2)", color: "#34d399", width: 46 };
               } else if (isTransitive) {
                 borderColor = "#fb7185";
-                statusBadge = { label: "AFFECTED", bg: "rgba(251, 113, 133, 0.2)", color: "#fb7185", width: 56 };
+                statusBadge = { label: "AFFECTED", bg: "rgba(251, 113, 133, 0.2)", color: "#fb7185", width: 54 };
+              } else if (contextRole) {
+                borderColor = meta.accentColor;
+                statusBadge = { label: contextRole, bg: meta.bgLight, color: meta.accentColor, width: 34 };
               }
 
-              const truncatedName = node.name.length > 21 ? `${node.name.slice(0, 19)}…` : node.name;
+              const truncatedName = node.name.length > 18 ? `${node.name.slice(0, 16)}…` : node.name;
+              const fileLabel = `${shortFile(node.file)}:${node.line}`;
+              const truncatedFile = fileLabel.length > 23 ? `…${fileLabel.slice(-22)}` : fileLabel;
 
               return (
                 <g
                   key={node.id}
                   className={`graph-node-card ${isSelected ? "is-selected" : ""} ${isCaller ? "is-caller" : ""} ${isCallee ? "is-callee" : ""} ${isTransitive ? "is-transitive" : ""} ${isQuiet || !isMatchSpotlight ? "is-quiet" : ""} ${isDragging ? "is-dragging" : ""}`}
-                  transform={`translate(${pos.x - CARD_W / 2} ${pos.y - CARD_H / 2})`}
+                  transform={`translate(${pos.x - HEX_W / 2} ${pos.y - HEX_H / 2})`}
                   onMouseDown={(e) => handleNodeMouseDown(e, node.id)}
                   onMouseEnter={() => setHoveredNodeId(node.id)}
                   onMouseLeave={() => setHoveredNodeId(null)}
@@ -699,54 +780,39 @@ function GraphCanvas({
                   aria-label={`Function ${node.name}`}
                   onKeyDown={(e) => e.key === "Enter" && onSelect(node.id)}
                 >
-                  {/* Selected Halo Pulse */}
+                  {/* Selected Concentric Hexagon Halo (non-spinning) */}
                   {isSelected && (
-                    <rect
-                      x="-5"
-                      y="-5"
-                      width={CARD_W + 10}
-                      height={CARD_H + 10}
-                      rx="13"
+                    <polygon
+                      points={hexPolygonPoints(HEX_W + 12, HEX_H + 12, HEX_CHAMFER + 3)}
+                      transform="translate(-6 -6)"
                       className="card-glow-halo"
                     />
                   )}
 
-                  {/* Card Base Container */}
-                  <rect
-                    width={CARD_W}
-                    height={CARD_H}
-                    rx="9"
+                  {/* Hexagon Base Container */}
+                  <polygon
+                    points={hexPolygonPoints(HEX_W, HEX_H, HEX_CHAMFER)}
                     className="card-base"
                     stroke={borderColor}
-                    strokeWidth={isSelected ? 2 : isCaller || isCallee || isTransitive ? 1.5 : 1}
-                  />
-
-                  {/* Left Category Accent Strip */}
-                  <rect
-                    x="0"
-                    y="0"
-                    width="4"
-                    height={CARD_H}
-                    rx="2"
-                    fill={meta.accentColor}
+                    strokeWidth={isSelected ? 2 : isCaller || isCallee || isTransitive ? 1.6 : 1.1}
                   />
 
                   {/* Category Pill on Top Left */}
                   <rect
-                    x="10"
-                    y="8"
+                    x="24"
+                    y="7"
                     width={meta.tagWidth}
-                    height="14"
+                    height="13"
                     rx="3"
                     fill={meta.accentColor}
                     fillOpacity="0.16"
                   />
                   <text
-                    x={10 + meta.tagWidth / 2}
-                    y="18.5"
+                    x={24 + meta.tagWidth / 2}
+                    y="16.5"
                     textAnchor="middle"
                     fill={meta.accentColor}
-                    fontSize="8"
+                    fontSize="7.5"
                     fontWeight="700"
                     letterSpacing="0.06em"
                   >
@@ -757,16 +823,16 @@ function GraphCanvas({
                   {statusBadge && (
                     <>
                       <rect
-                        x={CARD_W - 10 - statusBadge.width}
-                        y="8"
+                        x={HEX_W - 24 - statusBadge.width}
+                        y="7"
                         width={statusBadge.width}
-                        height="14"
+                        height="13"
                         rx="3"
                         fill={statusBadge.bg}
                       />
                       <text
-                        x={CARD_W - 10 - statusBadge.width / 2}
-                        y="18.5"
+                        x={HEX_W - 24 - statusBadge.width / 2}
+                        y="16.5"
                         textAnchor="middle"
                         fill={statusBadge.color}
                         fontSize="7.5"
@@ -780,8 +846,9 @@ function GraphCanvas({
 
                   {/* Function Symbol Name */}
                   <text
-                    x="12"
-                    y="36"
+                    x={HEX_W / 2}
+                    y="39"
+                    textAnchor="middle"
                     className="card-title"
                     fontSize="12"
                     fontWeight="600"
@@ -792,37 +859,59 @@ function GraphCanvas({
 
                   {/* File & Line subtitle */}
                   <text
-                    x="12"
-                    y="49"
+                    x={HEX_W / 2}
+                    y="54"
+                    textAnchor="middle"
                     className="card-subtitle"
-                    fontSize="9"
-                    fill="#64748b"
+                    fontSize="8.5"
+                    fill="#7c8fa6"
                   >
-                    {shortFile(node.file)}:{node.line}
+                    {truncatedFile}
                   </text>
 
-                  {/* Left Input Port */}
+                  {/* Left Vertex Port */}
                   <circle
                     cx="0"
-                    cy={CARD_H / 2}
-                    r="3.5"
+                    cy={HEX_H / 2}
+                    r="3.2"
                     className="port-dot"
-                    fill={isAffected ? "#38bdf8" : "#475569"}
+                    fill={isAffected || isCaller ? "#38bdf8" : "#475569"}
                   />
 
-                  {/* Right Output Port */}
+                  {/* Right Vertex Port */}
                   <circle
-                    cx={CARD_W}
-                    cy={CARD_H / 2}
-                    r="3.5"
+                    cx={HEX_W}
+                    cy={HEX_H / 2}
+                    r="3.2"
                     className="port-dot"
-                    fill={isSelected ? "var(--amber)" : "#475569"}
+                    fill={isSelected ? "var(--amber)" : isCallee ? "#34d399" : "#475569"}
                   />
                 </g>
               );
             })}
           </g>
         </svg>
+
+        {viewMode === "blast" && selectedId && visibleGraph.nodes.length === 1 && (
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: "52px",
+              transform: "translateX(-50%)",
+              padding: "6px 12px",
+              borderRadius: "999px",
+              border: "1px solid var(--line)",
+              background: "rgba(8, 18, 31, 0.85)",
+              color: "#8fa2b9",
+              fontSize: "10.5px",
+              pointerEvents: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            No direct call edges detected for this symbol — select a connected function in the index to trace call paths.
+          </div>
+        )}
 
         {/* Hover Inspector HUD Micro-Card */}
         {hoveredNode && (
@@ -849,18 +938,18 @@ function GraphCanvas({
                   ? "Direct Callee"
                   : affectedIds.has(hoveredNode.id)
                   ? "In Blast Radius"
-                  : "Unaffected"}
+                  : "Connected"}
               </span>
             </div>
             <div className="hud-title">{hoveredNode.name}()</div>
             <div className="hud-file">{hoveredNode.file}:{hoveredNode.line}</div>
             <div className="hud-stats">
               <span>
-                <strong>{graph.links.filter((l) => l.to === hoveredNode.id).length}</strong> callers
+                <strong>{callLinks.filter((l) => l.to === hoveredNode.id).length}</strong> callers
               </span>
               <span>•</span>
               <span>
-                <strong>{graph.links.filter((l) => l.from === hoveredNode.id).length}</strong> callees
+                <strong>{callLinks.filter((l) => l.from === hoveredNode.id).length}</strong> callees
               </span>
               {affectedIds.has(hoveredNode.id) && (
                 <span className="hud-danger-badge">Impacted</span>
@@ -881,12 +970,12 @@ function GraphCanvas({
           <span><i className="legend-dot selected-dot" /> Target</span>
           <span><i className="legend-dot affected-dot" /> Caller (Impacted)</span>
           <span><i className="legend-dot callee-dot" /> Callee</span>
-          <span><i className="legend-dot idle-dot" /> Neutral</span>
+          <span><i className="legend-dot idle-dot" /> Connected</span>
         </div>
 
         <div className="graph-hud">
-          <span><CircleDot size={13} /> {graph.nodes.length} nodes</span>
-          <span><ArrowUpRight size={13} /> {graph.links.length} relationships</span>
+          <span><CircleDot size={13} /> {visibleGraph.nodes.length} shown · {graph.stats.functions} functions</span>
+          <span><ArrowUpRight size={13} /> {visibleGraph.links.length} links</span>
         </div>
       </div>
     </>
@@ -1128,10 +1217,12 @@ export default function Home() {
     typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("repo"))
   );
 
+  const utils = trpc.useUtils();
   const demoQuery = trpc.blast.demo.useQuery(undefined, { staleTime: Infinity });
   const analyzeMutation = trpc.blast.analyze.useMutation({
     onSuccess: (data) => {
       initialRepoRef.current = false;
+      utils.blast.graph.setData({ projectId: data.projectId }, data.graph);
       setProjectId(data.projectId);
       setRepositories((current) => [
         { id: data.projectId, name: data.graph.slug },
@@ -1254,15 +1345,33 @@ export default function Home() {
         <CircleDot size={28} />
         <strong>Graph unavailable</strong>
         <span>{demoQuery.error?.message || graphQuery.error?.message}</span>
-        <button
-          className="retry-button"
-          onClick={() => {
-            void demoQuery.refetch();
-            if (projectId) void graphQuery.refetch();
-          }}
-        >
-          Retry analysis
-        </button>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button
+            className="retry-button"
+            onClick={() => {
+              void demoQuery.refetch();
+              if (projectId) void graphQuery.refetch();
+            }}
+          >
+            Retry analysis
+          </button>
+          {projectId && (
+            <button
+              className="retry-button"
+              onClick={() => {
+                setProjectId(null);
+                setSelectedId(null);
+                if (typeof window !== "undefined") {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete("projectId");
+                  window.history.replaceState({}, "", url.toString());
+                }
+              }}
+            >
+              Start fresh
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -1369,7 +1478,13 @@ export default function Home() {
                 event.target.value = "";
               }}
             />
-            <span>{graph.source === "neo4j" ? "Neo4j AuraDB graph active" : "demo fallback · configure Neo4j for persistence"}</span>
+            <span>
+              {graph.source === "neo4j"
+                ? "Neo4j AuraDB graph active"
+                : graph.source === "memory"
+                ? "In-memory AST graph active"
+                : "demo fallback · configure Neo4j for persistence"}
+            </span>
           </div>
         </div>
       </section>
@@ -1383,10 +1498,22 @@ export default function Home() {
             </div>
             <div>
               <strong>{graph.slug || "repository graph"}</strong>
-              <span>main · TypeScript / JavaScript · {graph.source === "neo4j" ? "Neo4j AuraDB" : "demo graph"}</span>
+              <span>
+                main · TypeScript / JavaScript ·{" "}
+                {graph.source === "neo4j"
+                  ? "Neo4j AuraDB"
+                  : graph.source === "memory"
+                  ? "In-memory AST"
+                  : "demo graph"}
+              </span>
             </div>
             <span className="analyzed-badge">
-              <Check size={12} /> {graph.source === "neo4j" ? "persisted" : "demo"}
+              <Check size={12} />{" "}
+              {graph.source === "neo4j"
+                ? "persisted"
+                : graph.source === "memory"
+                ? "analyzed"
+                : "demo"}
             </span>
             {repositories.length > 1 && (
               <select

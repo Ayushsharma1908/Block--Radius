@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Activity,
@@ -63,6 +63,13 @@ export default function LandingPage() {
   const [, setLocation] = useLocation();
   const [repoInput, setRepoInput] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("projectId") || params.has("repo")) {
+      setLocation(`/app${window.location.search}`);
+    }
+  }, [setLocation]);
 
   const handleLaunch = (repo?: string) => {
     if (repo && repo.trim()) {
