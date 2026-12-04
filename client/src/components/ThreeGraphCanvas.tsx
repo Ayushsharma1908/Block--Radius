@@ -41,39 +41,39 @@ function getNodeKindMeta(node: FunctionNode): NodeKindMeta {
   const kind = (node.kind || "").toLowerCase();
 
   if (node.label === "API") {
-    return { tag: "API", category: "HTTP Endpoint", accentColor: "#38bdf8", bgLight: "rgba(56, 189, 248, 0.16)" };
+    return { tag: "API", category: "HTTP Endpoint", accentColor: "#0284C7", bgLight: "rgba(2, 132, 199, 0.12)" };
   }
   if (node.label === "Database") {
-    return { tag: "DB OP", category: "Database Operation", accentColor: "#34d399", bgLight: "rgba(52, 211, 153, 0.16)" };
+    return { tag: "DB OP", category: "Database Operation", accentColor: "#059669", bgLight: "rgba(5, 150, 105, 0.12)" };
   }
   if (node.label === "Test") {
-    return { tag: "TEST", category: "Test Suite", accentColor: "#c084fc", bgLight: "rgba(192, 132, 252, 0.16)" };
+    return { tag: "TEST", category: "Test Suite", accentColor: "#7C3AED", bgLight: "rgba(124, 58, 237, 0.12)" };
   }
   if (node.label === "Class") {
-    return { tag: "CLASS", category: "Class Definition", accentColor: "#fbbf24", bgLight: "rgba(251, 191, 36, 0.16)" };
+    return { tag: "CLASS", category: "Class Definition", accentColor: "#D97706", bgLight: "rgba(217, 119, 6, 0.14)" };
   }
   if (node.label === "File") {
-    return { tag: "FILE", category: "Source File", accentColor: "#94a3b8", bgLight: "rgba(148, 163, 184, 0.16)" };
+    return { tag: "FILE", category: "Source File", accentColor: "#64748B", bgLight: "rgba(100, 116, 139, 0.12)" };
   }
   if (kind === "route" || file.includes("routes/") || file.includes("api/") || file.includes("controller")) {
-    return { tag: "ROUTE", category: "API Route", accentColor: "#38bdf8", bgLight: "rgba(56, 189, 248, 0.16)" };
+    return { tag: "ROUTE", category: "API Route", accentColor: "#0284C7", bgLight: "rgba(2, 132, 199, 0.12)" };
   }
   if (file.includes("db/") || file.includes("model") || file.includes("repository") || file.includes("queries")) {
-    return { tag: "DB OP", category: "Database Operation", accentColor: "#34d399", bgLight: "rgba(52, 211, 153, 0.16)" };
+    return { tag: "DB OP", category: "Database Operation", accentColor: "#059669", bgLight: "rgba(5, 150, 105, 0.12)" };
   }
   if (name.includes("risk") || name.includes("auth") || name.includes("token") || name.includes("perm") || file.includes("risk") || file.includes("auth")) {
-    return { tag: "SECURITY", category: "Auth & Risk Control", accentColor: "#fbbf24", bgLight: "rgba(251, 191, 36, 0.16)" };
+    return { tag: "SECURITY", category: "Auth & Risk Control", accentColor: "#D97706", bgLight: "rgba(217, 119, 6, 0.14)" };
   }
   if (kind === "job" || file.includes("jobs/") || file.includes("worker") || file.includes("cron")) {
-    return { tag: "WORKER", category: "Background Task", accentColor: "#fb7185", bgLight: "rgba(251, 113, 133, 0.16)" };
+    return { tag: "WORKER", category: "Background Task", accentColor: "#E11D48", bgLight: "rgba(225, 29, 72, 0.12)" };
   }
   if (kind === "handler" || file.includes("ui/") || file.includes("components/")) {
-    return { tag: "HANDLER", category: "UI Event Handler", accentColor: "#818cf8", bgLight: "rgba(129, 140, 248, 0.16)" };
+    return { tag: "HANDLER", category: "UI Event Handler", accentColor: "#4F46E5", bgLight: "rgba(79, 70, 229, 0.12)" };
   }
   if (file.includes("services/") || file.includes("service")) {
-    return { tag: "SERVICE", category: "Domain Service", accentColor: "#c084fc", bgLight: "rgba(192, 132, 252, 0.16)" };
+    return { tag: "SERVICE", category: "Domain Service", accentColor: "#7C3AED", bgLight: "rgba(124, 58, 237, 0.12)" };
   }
-  return { tag: "UTIL", category: "Utility Function", accentColor: "#94a3b8", bgLight: "rgba(148, 163, 184, 0.16)" };
+  return { tag: "UTIL", category: "Utility Function", accentColor: "#475569", bgLight: "rgba(71, 85, 105, 0.12)" };
 }
 
 function drawRoundedRect(
@@ -112,9 +112,9 @@ function createNodeLabelTexture(
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.globalAlpha = dimmed ? 0.35 : 1;
 
-  // Card backdrop
+  // Card backdrop (clean white surface matching landing theme)
   drawRoundedRect(ctx, 12, 12, 488, 152, 22);
-  ctx.fillStyle = "rgba(9, 19, 34, 0.92)";
+  ctx.fillStyle = roleLabel === "TARGET" ? "rgba(254, 243, 199, 0.96)" : "rgba(255, 255, 255, 0.96)";
   ctx.fill();
   ctx.lineWidth = roleLabel === "TARGET" ? 4 : 2.5;
   ctx.strokeStyle = borderColor;
@@ -136,7 +136,7 @@ function createNodeLabelTexture(
   if (roleLabel) {
     const roleW = Math.max(88, ctx.measureText(roleLabel).width + 26);
     drawRoundedRect(ctx, 482 - roleW, 26, roleW, 32, 8);
-    ctx.fillStyle = `${borderColor}33`;
+    ctx.fillStyle = `${borderColor}22`;
     ctx.fill();
     ctx.fillStyle = borderColor;
     ctx.fillText(roleLabel, 482 - roleW / 2, 43);
@@ -145,7 +145,7 @@ function createNodeLabelTexture(
   // Function symbol name
   const displayName = node.name.length > 22 ? `${node.name.slice(0, 20)}…` : node.name;
   ctx.font = "600 32px Outfit, system-ui, sans-serif";
-  ctx.fillStyle = roleLabel === "TARGET" ? "#ffb449" : "#f8fafc";
+  ctx.fillStyle = roleLabel === "TARGET" ? "#92400E" : "#0F172A";
   ctx.textAlign = "left";
   ctx.fillText(displayName, 30, 96);
 
@@ -153,7 +153,7 @@ function createNodeLabelTexture(
   const fileText = `${shortFile(node.file)}:${node.line}`;
   const displayFile = fileText.length > 36 ? `…${fileText.slice(-34)}` : fileText;
   ctx.font = "500 20px Outfit, system-ui, sans-serif";
-  ctx.fillStyle = "#8aa0ba";
+  ctx.fillStyle = "#64748B";
   ctx.fillText(displayFile, 30, 136);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -408,8 +408,8 @@ export default function ThreeGraphCanvas({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07111e);
-    scene.fog = new THREE.FogExp2(0x07111e, 0.011);
+    scene.background = new THREE.Color(0xf8fafc);
+    scene.fog = new THREE.FogExp2(0xf8fafc, 0.008);
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 560;
@@ -436,20 +436,20 @@ export default function ThreeGraphCanvas({
     controls.target.set(0, 0, 0);
 
     // Lighting
-    scene.add(new THREE.AmbientLight(0xdbeafe, 0.95));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    scene.add(new THREE.AmbientLight(0xffffff, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
     keyLight.position.set(14, 22, 18);
     scene.add(keyLight);
-    const rimLight = new THREE.PointLight(0x38bdf8, 1.2, 48);
+    const rimLight = new THREE.PointLight(0x0284c7, 0.45, 48);
     rimLight.position.set(-14, 8, -12);
     scene.add(rimLight);
-    const warmLight = new THREE.PointLight(0xffb449, 1.1, 42);
+    const warmLight = new THREE.PointLight(0xd97706, 0.45, 42);
     warmLight.position.set(0, 6, 0);
     scene.add(warmLight);
 
-    // Subtle background starfield dust
+    // Subtle background reference points
     const starGeo = new THREE.BufferGeometry();
-    const starCount = 260;
+    const starCount = 160;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       starPositions[i * 3] = (Math.random() - 0.5) * 70;
@@ -457,7 +457,7 @@ export default function ThreeGraphCanvas({
       starPositions[i * 3 + 2] = (Math.random() - 0.5) * 70;
     }
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0x476589, size: 0.12, transparent: true, opacity: 0.55 });
+    const starMat = new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.11, transparent: true, opacity: 0.45 });
     scene.add(new THREE.Points(starGeo, starMat));
 
     // Dynamic graph container group
@@ -666,13 +666,13 @@ export default function ThreeGraphCanvas({
     };
 
     if (viewMode === "blast" && selectedId) {
-      addHexOrbit(3.2, 0xffb449, 0.25);
-      addHexOrbit(7.8, 0x38bdf8, 0.2);
-      addHexOrbit(13.5, 0xfb7185, 0.16);
+      addHexOrbit(3.2, 0xd97706, 0.3);
+      addHexOrbit(7.8, 0x0284c7, 0.24);
+      addHexOrbit(13.5, 0xe11d48, 0.18);
     } else {
-      addHexOrbit(5.0, 0x38bdf8, 0.2);
-      addHexOrbit(9.8, 0xc084fc, 0.16);
-      addHexOrbit(14.6, 0x34d399, 0.13);
+      addHexOrbit(5.0, 0x0284c7, 0.22);
+      addHexOrbit(9.8, 0x64748b, 0.18);
+      addHexOrbit(14.6, 0x059669, 0.16);
     }
 
     const queryLower = spotlight.trim().toLowerCase();
@@ -706,20 +706,20 @@ export default function ThreeGraphCanvas({
       const dimmed = isDimmed || !matchesSpotlight;
 
       const meta = getNodeKindMeta(node);
-      let borderHex = "#4f6b8a";
+      let borderHex = "#64748B";
       let roleLabel: string | null = null;
 
       if (isSelected) {
-        borderHex = "#ffb449";
+        borderHex = "#D97706";
         roleLabel = "TARGET";
       } else if (isCaller) {
-        borderHex = "#38bdf8";
+        borderHex = "#0284C7";
         roleLabel = "CALLER";
       } else if (isCallee) {
-        borderHex = "#34d399";
+        borderHex = "#059669";
         roleLabel = "CALLEE";
       } else if (isTransitive) {
-        borderHex = "#fb7185";
+        borderHex = "#E11D48";
         roleLabel = "AFFECTED";
       } else if (contextRole) {
         borderHex = meta.accentColor;
@@ -735,13 +735,13 @@ export default function ThreeGraphCanvas({
       const prismGeo = new THREE.CylinderGeometry(radius, radius, isSelected ? 0.42 : 0.3, 6);
       const colorVal = new THREE.Color(borderHex);
       const prismMat = new THREE.MeshStandardMaterial({
-        color: 0x0c1b2f,
+        color: isSelected ? 0xfef3c7 : 0xffffff,
         emissive: colorVal,
-        emissiveIntensity: isSelected ? 0.35 : dimmed ? 0.05 : 0.18,
-        roughness: 0.35,
-        metalness: 0.5,
+        emissiveIntensity: isSelected ? 0.12 : dimmed ? 0.02 : 0.06,
+        roughness: 0.45,
+        metalness: 0.15,
         transparent: dimmed,
-        opacity: dimmed ? 0.38 : 1,
+        opacity: dimmed ? 0.4 : 1,
       });
       const prismMesh = new THREE.Mesh(prismGeo, prismMat);
       prismMesh.userData = { nodeId: node.id, node };
@@ -761,7 +761,7 @@ export default function ThreeGraphCanvas({
         const haloGeo = new THREE.RingGeometry(1.42, 1.56, 6);
         haloGeo.rotateX(-Math.PI / 2);
         const haloMat = new THREE.MeshBasicMaterial({
-          color: 0xffb449,
+          color: 0xd97706,
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.55,
@@ -799,29 +799,29 @@ export default function ThreeGraphCanvas({
         !affectedIds.has(link.from) &&
         !affectedIds.has(link.to);
 
-      let edgeColor = 0x3b5978;
-      let edgeOpacity = 0.55;
+      let edgeColor = 0x94a3b8;
+      let edgeOpacity = 0.72;
       let hasStream = false;
 
       if (link.to === selectedId && isDirectCall) {
-        edgeColor = 0xffb449;
+        edgeColor = 0xd97706;
         edgeOpacity = 0.95;
         hasStream = true;
       } else if (link.from === selectedId) {
-        edgeColor = 0x34d399;
-        edgeOpacity = 0.85;
+        edgeColor = 0x059669;
+        edgeOpacity = 0.88;
         hasStream = true;
       } else if (isAffectedLink) {
-        edgeColor = 0x38bdf8;
+        edgeColor = 0x0284c7;
         edgeOpacity = 0.9;
         hasStream = true;
       } else if (transitiveAffected.has(link.from) || transitiveAffected.has(link.to)) {
-        edgeColor = 0xfb7185;
+        edgeColor = 0xe11d48;
         edgeOpacity = 0.85;
         hasStream = true;
       } else if (isDimmed) {
-        edgeColor = 0x1e2f44;
-        edgeOpacity = 0.16;
+        edgeColor = 0xcbd5e1;
+        edgeOpacity = 0.28;
       }
 
       const dir = new THREE.Vector3().subVectors(p2, p1);
@@ -931,11 +931,11 @@ export default function ThreeGraphCanvas({
 
           <div className="graph-controls-group">
             <button
-              className={`graph-control-btn ${autoOrbit ? "text-amber-300" : ""}`}
+              className="graph-control-btn"
               title="Toggle automatic 3D orbit"
               onClick={() => setAutoOrbit((v) => !v)}
               aria-label="Toggle auto orbit"
-              style={autoOrbit ? { color: "var(--amber)", background: "rgba(255,180,73,0.12)" } : undefined}
+              style={autoOrbit ? { color: "var(--amber)", background: "rgba(217, 119, 6, 0.12)" } : undefined}
             >
               <Orbit size={13} /> Orbit
             </button>
@@ -991,8 +991,8 @@ export default function ThreeGraphCanvas({
               padding: "6px 12px",
               borderRadius: "999px",
               border: "1px solid var(--line)",
-              background: "rgba(8, 18, 31, 0.85)",
-              color: "#8fa2b9",
+              background: "rgba(255, 255, 255, 0.92)",
+              color: "#475569",
               fontSize: "10.5px",
               pointerEvents: "none",
               whiteSpace: "nowrap",

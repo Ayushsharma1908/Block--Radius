@@ -459,7 +459,7 @@ export default function Home() {
         </Link>
 
         <div className="topbar-meta">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-100 text-xs transition-colors" style={{ textTransform: "none", letterSpacing: 0 }}>
+          <Link href="/" className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 text-xs transition-colors" style={{ textTransform: "none", letterSpacing: 0 }}>
             <ArrowLeft size={13} /> Landing Page
           </Link>
           <span className="meta-divider" />
