@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CircleDot, Minus, Network, Orbit, Plus, Search, X } from "lucide-react";
+import PlugConnectedIcon from "@/components/ui/plug-connected-icon";
 import type { FunctionNode, GraphLink, ProjectGraph } from "../../../server/analysis";
 
 type ViewMode = "blast" | "full";
@@ -1047,7 +1048,7 @@ export default function ThreeGraphCanvas({
 
         {graph.nodes.length === 0 && (
           <div className="graph-empty">
-            <Network size={30} />
+            <PlugConnectedIcon size={30} />
             <strong>No graph nodes found</strong>
             <span>Analyze a repository or upload a folder to populate the 3D graph.</span>
           </div>
@@ -1066,7 +1067,7 @@ export default function ThreeGraphCanvas({
             <CircleDot size={13} /> {visibleGraph.nodes.length} of {graph.stats.functions} functions
           </span>
           <span>
-            <Network size={13} /> {visibleGraph.links.length} links
+            <PlugConnectedIcon size={13} /> {visibleGraph.links.length} links
           </span>
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import PlugConnectedIcon from "@/components/ui/plug-connected-icon";
 
 const faqs = [
   {
@@ -269,7 +270,10 @@ export default function LandingPage() {
                 {/* Pane 2: Dependency Graph Visualization */}
                 <div className="preview-pane preview-graph-pane">
                   <div className="preview-pane-head">
-                    <span>Dependency Graph</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <PlugConnectedIcon size={14} color="#D97706" />
+                      Dependency Graph
+                    </span>
                     <span className="preview-pane-sub">CALLS traversal</span>
                   </div>
 

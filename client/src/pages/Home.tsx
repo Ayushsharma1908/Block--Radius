@@ -8,11 +8,9 @@ import {
   ChevronRight,
   CircleDot,
   FileCode2,
-  GitBranch,
   Github,
   Layers3,
   Loader2,
-  Network,
   RefreshCw,
   Search,
   Upload,
@@ -22,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import ThreeGraphCanvas from "@/components/ThreeGraphCanvas";
+import PlugConnectedIcon from "@/components/ui/plug-connected-icon";
 import type { ChangeType, FunctionNode, ImpactResult } from "../../../server/analysis";
 
 type ViewMode = "blast" | "full";
@@ -434,7 +433,7 @@ export default function Home() {
   if (!graph) {
     return (
       <div className="loading-shell">
-        <Network size={28} />
+        <PlugConnectedIcon size={28} />
         <strong>No repository analyzed</strong>
         <span>Analyze a public repository or upload a local folder to begin.</span>
       </div>
@@ -583,7 +582,7 @@ export default function Home() {
           <div className="workspace-stats">
             <StatPill icon={<FileCode2 size={15} />} value={graph.stats.files} label="files" />
             <StatPill icon={<CircleDot size={15} />} value={graph.stats.functions} label="functions" />
-            <StatPill icon={<GitBranch size={15} />} value={graph.stats.calls} label="calls" />
+            <StatPill icon={<PlugConnectedIcon size={15} />} value={graph.stats.calls} label="calls" />
             <button
               className="icon-button"
               aria-label="Reset graph selection"
