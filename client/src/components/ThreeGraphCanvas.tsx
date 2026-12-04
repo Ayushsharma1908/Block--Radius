@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { ArrowUpRight, CircleDot, Minus, Network, Orbit, Plus, Search, X } from "lucide-react";
+import { CircleDot, Minus, Network, Orbit, Plus, Search, X } from "lucide-react";
 import type { FunctionNode, GraphLink, ProjectGraph } from "../../../server/analysis";
 
 type ViewMode = "blast" | "full";
@@ -691,7 +691,7 @@ export default function ThreeGraphCanvas({
       const isTransitive = transitiveAffected.has(node.id);
       const contextRole = visibleGraph.contextNodes.get(node.id);
       const isAffected = affectedIds.has(node.id);
-      const isQuiet =
+      const isDimmed =
         viewMode === "blast" &&
         selectedId !== null &&
         !isSelected &&
@@ -702,7 +702,7 @@ export default function ThreeGraphCanvas({
       const matchesSpotlight = queryLower
         ? node.name.toLowerCase().includes(queryLower) || node.file.toLowerCase().includes(queryLower)
         : true;
-      const dimmed = isQuiet || !matchesSpotlight;
+      const dimmed = isDimmed || !matchesSpotlight;
 
       const meta = getNodeKindMeta(node);
       let borderHex = "#4f6b8a";
@@ -791,7 +791,7 @@ export default function ThreeGraphCanvas({
 
       const isDirectCall = link.from === selectedId || link.to === selectedId;
       const isAffectedLink = affectedIds.has(link.from) && affectedIds.has(link.to);
-      const isQuiet =
+      const isDimmed =
         viewMode === "blast" &&
         selectedId !== null &&
         !isDirectCall &&
@@ -818,7 +818,7 @@ export default function ThreeGraphCanvas({
         edgeColor = 0xfb7185;
         edgeOpacity = 0.85;
         hasStream = true;
-      } else if (isQuiet) {
+      } else if (isDimmed) {
         edgeColor = 0x1e2f44;
         edgeOpacity = 0.16;
       }
@@ -887,7 +887,6 @@ export default function ThreeGraphCanvas({
     <>
       <div className="graph-toolbar">
         <div>
-          <span className="panel-kicker">3D CALL GRAPH · THREE.JS</span>
           <h2>
             {viewMode === "blast" && selectedNodeName
               ? `Blast radius: ${selectedNodeName}`
@@ -1035,7 +1034,7 @@ export default function ThreeGraphCanvas({
               <span>
                 <strong>{callLinks.filter((l) => l.to === hoveredInfo.node.id).length}</strong> callers
               </span>
-              <span>•</span>
+              <span>/</span>
               <span>
                 <strong>{callLinks.filter((l) => l.from === hoveredInfo.node.id).length}</strong> callees
               </span>
@@ -1059,15 +1058,15 @@ export default function ThreeGraphCanvas({
           <span><i className="legend-dot affected-dot" /> Caller</span>
           <span><i className="legend-dot callee-dot" /> Callee</span>
           <span><i className="legend-dot idle-dot" /> Connected</span>
-          <span style={{ opacity: 0.75, marginLeft: "4px" }}>· Drag to revolve · Scroll to zoom</span>
+          <span style={{ opacity: 0.75, marginLeft: "4px" }}>Drag to revolve, scroll to zoom</span>
         </div>
 
         <div className="graph-hud">
           <span>
-            <CircleDot size={13} /> {visibleGraph.nodes.length} shown · {graph.stats.functions} functions
+            <CircleDot size={13} /> {visibleGraph.nodes.length} of {graph.stats.functions} functions
           </span>
           <span>
-            <ArrowUpRight size={13} /> {visibleGraph.links.length} links
+            <Network size={13} /> {visibleGraph.links.length} links
           </span>
         </div>
       </div>

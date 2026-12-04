@@ -4,18 +4,17 @@ import {
   Activity,
   ArrowDownRight,
   ArrowLeft,
-  ArrowUpRight,
   Check,
   ChevronRight,
   CircleDot,
   FileCode2,
+  GitBranch,
   Github,
   Layers3,
   Loader2,
   Network,
   RefreshCw,
   Search,
-  Sparkles,
   Upload,
   X,
   Zap,
@@ -94,7 +93,7 @@ function ImpactList({ nodes, onFocus, empty }: { nodes: FunctionNode[]; onFocus:
           <span className="caller-dot" />
           <span>
             <strong>{node.name}</strong>
-            <small>{shortFile(node.file)} Â· {node.label}</small>
+            <small>{shortFile(node.file)} ({node.label})</small>
           </span>
           <ArrowDownRight size={14} />
         </button>
@@ -115,7 +114,7 @@ function ImpactDetails({ result, onFocus }: { result: ImpactResult; onFocus: (id
       <div className="impact-section">
         <div className="section-title">
           <span>Direct impact</span>
-          <span className="muted-count">{result.directCallers.length} callers Â· {result.directCallees.length} callees</span>
+          <span className="muted-count">{result.directCallers.length} callers, {result.directCallees.length} callees</span>
         </div>
         <div className="impact-dual">
           <div>
@@ -157,7 +156,7 @@ function ImpactDetails({ result, onFocus }: { result: ImpactResult; onFocus: (id
                   onClick={() => setPathId(path.id)}
                   title={path.label}
                 >
-                  {path.label || path.nodes.map((n) => n.name).join(" â†’ ") || `Path ${path.id}`}
+                  {path.label || path.nodes.map((n) => n.name).join(" -> ") || `Path ${path.id}`}
                 </button>
               ))}
             </div>
@@ -168,7 +167,7 @@ function ImpactDetails({ result, onFocus }: { result: ImpactResult; onFocus: (id
                   {activePath.nodes.map((node, index) => (
                     <span key={node.id || index}>
                       <button onClick={() => onFocus(node.id)}>{node.name || "Unknown"}</button>
-                      {index < activePath.nodes.length - 1 && <b>â†’</b>}
+                      {index < activePath.nodes.length - 1 && <b>-&gt;</b>}
                     </span>
                   ))}
                 </div>
@@ -390,7 +389,7 @@ export default function Home() {
     return (
       <div className="loading-shell">
         <Loader2 className="spin" size={28} />
-        <span>Loading your graph workspaceâ€¦</span>
+        <span>Loading your graph workspace...</span>
       </div>
     );
   }
@@ -465,11 +464,7 @@ export default function Home() {
             <ArrowLeft size={13} /> Landing Page
           </Link>
           <span className="meta-divider" />
-          <span className="live-dot" /> graph engine online
-          <span className="meta-divider" />
-          <span className="model-chip">
-            <Sparkles size={13} /> Gemini assisted
-          </span>
+          <span className="model-chip">Gemini assisted</span>
         </div>
 
         <a
@@ -478,17 +473,15 @@ export default function Home() {
           target="_blank"
           rel="noreferrer"
         >
-          <Github size={16} /> source <ArrowUpRight size={13} />
+          <Github size={16} /> Source
         </a>
       </header>
 
       {/* Command & Repository Input Row */}
       <section className="command-row">
         <div className="command-copy">
-          <span className="eyebrow">CHANGE IMPACT ANALYSIS</span>
           <h1>
-            Know what breaks<br />
-            <em>before</em> you ship.
+            Know what breaks before you ship.
           </h1>
           <p>Map your repository into a living call graph. Pick any function to trace its upstream blast radius.</p>
         </div>
@@ -496,7 +489,7 @@ export default function Home() {
         <div className="repo-command">
           <div className="command-label">
             <span>Start with a repository</span>
-            <span className="command-hint">âŒ˜ K</span>
+            <span className="command-hint">Ctrl+K</span>
           </div>
 
           <div className="repo-input-wrap">
@@ -505,17 +498,14 @@ export default function Home() {
               value={repoInput}
               onChange={(event) => setRepoInput(event.target.value)}
               onKeyDown={(event) => event.key === "Enter" && analyzeRepo()}
-              placeholder="owner / repository or GitHub URL"
+              placeholder="owner/repository or GitHub URL"
               aria-label="GitHub repository"
             />
             <button onClick={analyzeRepo} disabled={analyzeMutation.isPending}>
               {analyzeMutation.isPending ? (
                 <Loader2 className="spin" size={16} />
               ) : (
-                <>
-                  <span>Analyze repo</span>
-                  <ArrowUpRight size={15} />
-                </>
+                <span>Analyze repo</span>
               )}
             </button>
           </div>
@@ -539,7 +529,7 @@ export default function Home() {
                 ? "Neo4j AuraDB graph active"
                 : graph.source === "memory"
                 ? "In-memory AST graph active"
-                : "demo fallback Â· configure Neo4j for persistence"}
+                : "Demo fallback (configure Neo4j for persistence)"}
             </span>
           </div>
         </div>
@@ -555,7 +545,7 @@ export default function Home() {
             <div>
               <strong>{graph.slug || "repository graph"}</strong>
               <span>
-                main Â· TypeScript / JavaScript Â·{" "}
+                main / TypeScript &amp; JavaScript /{" "}
                 {graph.source === "neo4j"
                   ? "Neo4j AuraDB"
                   : graph.source === "memory"
@@ -593,7 +583,7 @@ export default function Home() {
           <div className="workspace-stats">
             <StatPill icon={<FileCode2 size={15} />} value={graph.stats.files} label="files" />
             <StatPill icon={<CircleDot size={15} />} value={graph.stats.functions} label="functions" />
-            <StatPill icon={<ArrowUpRight size={15} />} value={graph.stats.calls} label="calls" />
+            <StatPill icon={<GitBranch size={15} />} value={graph.stats.calls} label="calls" />
             <button
               className="icon-button"
               aria-label="Reset graph selection"
@@ -629,7 +619,6 @@ export default function Home() {
           <aside className={`panel function-panel ${mobilePanel === "functions" ? "mobile-open" : ""}`}>
             <div className="panel-heading">
               <div>
-                <span className="panel-kicker">FUNCTION INDEX</span>
                 <h2>
                   Functions <span>{functionNodes.length}</span>
                 </h2>
@@ -644,7 +633,7 @@ export default function Home() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search functionsâ€¦"
+                placeholder="Search functions..."
               />
               {query && (
                 <button
@@ -679,14 +668,14 @@ export default function Home() {
               {!matches.length && (
                 <div className="empty-list">
                   <Search size={20} />
-                  <span>No functions match â€œ{query}â€</span>
+                  <span>No functions match &ldquo;{query}&rdquo;</span>
                 </div>
               )}
             </div>
 
             <div className="panel-footer">
-              <span><kbd>â†‘</kbd><kbd>â†“</kbd> navigate</span>
-              <span><kbd>â†µ</kbd> inspect</span>
+              <span><kbd>Up</kbd><kbd>Down</kbd> navigate</span>
+              <span><kbd>Enter</kbd> inspect</span>
             </div>
           </aside>
 
@@ -707,7 +696,6 @@ export default function Home() {
           <aside className={`panel impact-panel ${mobilePanel === "impact" ? "mobile-open" : ""}`}>
             <div className="panel-heading">
               <div>
-                <span className="panel-kicker">IMPACT INSPECTOR</span>
                 <h2>Selected function</h2>
               </div>
               <button className="panel-close" onClick={() => setMobilePanel(null)}>
@@ -748,7 +736,7 @@ export default function Home() {
 
                 {simulationQuery.isLoading && (
                   <div className="inline-state">
-                    <Loader2 className="spin" size={14} /> Traversing Neo4j relationshipsâ€¦
+                    <Loader2 className="spin" size={14} /> Traversing graph relationships...
                   </div>
                 )}
 
@@ -809,9 +797,6 @@ export default function Home() {
 
                     <div className="ai-card">
                       <div className="ai-card-title">
-                        <span className="ai-spark">
-                          <Sparkles size={14} />
-                        </span>
                         <span>Gemini review</span>
                         <span className="ai-label">
                           {explanationQuery.data?.provider === "gemini" ? "LIVE" : "READY"}
@@ -819,14 +804,13 @@ export default function Home() {
                       </div>
                       {explanationQuery.isLoading ? (
                         <div className="ai-loading">
-                          <Loader2 className="spin" size={15} /> writing a risk summaryâ€¦
+                          <Loader2 className="spin" size={15} /> writing a risk summary...
                         </div>
                       ) : (
                         <p>{explanationQuery.data?.text || "Gemini will explain only the deterministic graph facts above."}</p>
                       )}
                       <div className="ai-card-foot">
                         <span>grounded in deterministic graph results</span>
-                        <Sparkles size={12} />
                       </div>
                     </div>
                   </>
@@ -842,7 +826,7 @@ export default function Home() {
                   Click any node or choose a function from the index to simulate a change and inspect direct, transitive, test, and API impact.
                 </p>
                 <div className="empty-shortcut">
-                  <kbd>âŒ˜</kbd>
+                  <kbd>Ctrl+K</kbd>
                   <span>search from the function index</span>
                 </div>
               </div>
@@ -854,9 +838,9 @@ export default function Home() {
       {/* Footer */}
       <footer className="app-footer">
         <span>Built for safer refactors.</span>
-        <span>TS / JS today <i /> language-agnostic tomorrow</span>
+        <span>Supports TypeScript and JavaScript repositories.</span>
         <span className="footer-right">
-          Gemini explains deterministic results <Sparkles size={13} />
+          Gemini explains deterministic results
         </span>
       </footer>
     </main>

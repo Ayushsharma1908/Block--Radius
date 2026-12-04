@@ -1,68 +1,65 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Activity,
   AlertTriangle,
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
-  Code2,
-  Cpu,
   FileCode,
   FolderGit2,
-  GitBranch,
   Github,
-  Layers,
-  Network,
+  Menu,
   Play,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Workflow,
+  X,
   Zap,
 } from "lucide-react";
-
-const testimonials = [
-  { quote: "Caught a breaking auth change 3 days before it could hit staging.", author: "Elena R.", role: "Staff Platform Eng" },
-  { quote: "Saved our engineering team 8 hours of manual grep during our v2 API migration.", author: "Marcus K.", role: "Principal Architect" },
-  { quote: "The deterministic call graph makes PR reviews 3x faster and anxiety-free.", author: "Sophia T.", role: "Tech Lead" },
-  { quote: "Deterministic Neo4j graph traversal + Gemini risk summary is pure engineering joy.", author: "Devon M.", role: "Senior Backend Eng" },
-  { quote: "No more praying that unit tests caught every indirect caller across micro-packages.", author: "Arjun P.", role: "Lead Systems Eng" },
-];
 
 const faqs = [
   {
     question: "How is BlastRadius different from searching with grep or IDE 'Find Usages'?",
-    answer: "Text grep and standard IDE search rely on string matching or single-file lexical analysis. They frequently miss re-exported modules, aliased imports, higher-order functions, and multi-tier transitive callers. BlastRadius builds a true Abstract Syntax Tree (AST) and models callers, callees, classes, and HTTP route handlers into a directed graph in Neo4j, deterministically traversing Nth-degree blast radius in milliseconds."
+    answer:
+      "Text grep and standard IDE search rely on string matching or single-file lexical analysis, so they miss re-exported modules, aliased imports, and transitive callers. BlastRadius builds an Abstract Syntax Tree (AST) and models callers, callees, classes, and HTTP route handlers as a directed graph in Neo4j.",
   },
   {
     question: "Does BlastRadius require running my code or executing test suites?",
-    answer: "No. BlastRadius performs completely static AST analysis. You do not need to compile, run tests, or execute arbitrary code. It parses TypeScript and JavaScript files into syntactic call graphs without runtime overhead or security concerns."
+    answer:
+      "No. BlastRadius performs static AST analysis on TypeScript and JavaScript files without compiling, installing dependencies, or executing your code.",
   },
   {
-    question: "How does Gemini AI assist without hallucinating dependencies?",
-    answer: "Gemini is never asked to guess your codebase relationships. Instead, our deterministic graph engine first computes the exact mathematical call chain and affected APIs. Then, Gemini is given strictly verified graph facts to generate a human-readable risk summary for developers and PR reviewers."
+    question: "How does Gemini assist without inventing dependencies?",
+    answer:
+      "Gemini never guesses codebase relationships. The deterministic graph engine computes the call chains and affected endpoints first, and Gemini summarizes only those verified graph facts.",
   },
   {
     question: "Can I analyze private repositories or local source folders?",
-    answer: "Yes. BlastRadius supports analyzing public GitHub repositories, pasting private Git URLs with personal access tokens, or simply dragging and dropping a local repository folder directly from your machine."
+    answer:
+      "Yes. You can paste a public GitHub repository URL, configure a GitHub personal access token for private repositories, or upload a local folder directly in the browser.",
   },
   {
     question: "What kinds of breaking changes can I simulate?",
-    answer: "You can simulate 5 distinct mutation types: modifying function implementation, altering parameter signatures, changing return types, renaming symbols, or completely removing a function or method."
+    answer:
+      "You can simulate five change types: modifying implementation, altering parameter signatures, changing return types, renaming symbols, or removing a function.",
   },
   {
     question: "Can BlastRadius be integrated into CI/CD for pull request checks?",
-    answer: "Yes! BlastRadius offers an API and automated pipeline checks that can compare PR branches against main, reporting upstream blast radius as a GitHub Action comment."
-  }
+    answer:
+      "Yes. BlastRadius exposes tRPC endpoints for repository analysis and change simulation so automated checks can evaluate upstream impact before merging.",
+  },
+];
+
+const navLinks = [
+  { href: "#problem", label: "Problem" },
+  { href: "#solution", label: "Solution" },
+  { href: "#how-it-works", label: "How It Works" },
+  { href: "#features", label: "Features" },
+  { href: "#faq", label: "FAQ" },
 ];
 
 export default function LandingPage() {
   const [, setLocation] = useLocation();
   const [repoInput, setRepoInput] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -72,6 +69,7 @@ export default function LandingPage() {
   }, [setLocation]);
 
   const handleLaunch = (repo?: string) => {
+    setMobileMenuOpen(false);
     if (repo && repo.trim()) {
       setLocation(`/app?repo=${encodeURIComponent(repo.trim())}`);
     } else {
@@ -90,7 +88,7 @@ export default function LandingPage() {
         {/* Floating Pill Navbar */}
         <div className="landing-nav-wrapper">
           <header className="landing-nav">
-            <Link href="/" className="landing-brand">
+            <Link href="/" className="landing-brand" onClick={() => setMobileMenuOpen(false)}>
               <div className="brand-mark">
                 <Zap size={16} fill="currentColor" />
               </div>
@@ -99,13 +97,15 @@ export default function LandingPage() {
               </div>
             </Link>
 
-            <nav>
+            <nav aria-label="Primary navigation">
               <ul className="landing-links">
-                <li><a href="#problem" className="landing-link">Problem</a></li>
-                <li><a href="#solution" className="landing-link">Solution</a></li>
-                <li><a href="#how-it-works" className="landing-link">How It Works</a></li>
-                <li><a href="#features" className="landing-link">Features</a></li>
-                <li><a href="#faq" className="landing-link">FAQ</a></li>
+                {navLinks.map((item) => (
+                  <li key={item.href}>
+                    <a href={item.href} className="landing-link">
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
               </ul>
             </nav>
 
@@ -114,204 +114,304 @@ export default function LandingPage() {
                 href="https://github.com/Shubhamm-02/BlastRadius"
                 target="_blank"
                 rel="noreferrer"
-                className="btn-secondary-pill"
-                style={{ padding: "7px 14px", fontSize: "12px" }}
+                className="nav-star-pill"
               >
-                <Github size={14} /> Star
+                <Github size={14} />
+                <span>Star</span>
               </a>
               <button onClick={() => handleLaunch()} className="landing-cta-pill">
-                Launch App <ArrowRight size={14} />
+                Launch App
+              </button>
+              <button
+                type="button"
+                className="nav-mobile-toggle"
+                aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((open) => !open)}
+              >
+                {mobileMenuOpen ? <X size={17} /> : <Menu size={17} />}
               </button>
             </div>
           </header>
+
+          {mobileMenuOpen && (
+            <div className="landing-mobile-menu" role="dialog" aria-label="Mobile navigation">
+              <ul className="landing-mobile-links">
+                {navLinks.map((item) => (
+                  <li key={item.href}>
+                    <a href={item.href} onClick={() => setMobileMenuOpen(false)}>
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <div className="landing-mobile-actions">
+                <a
+                  href="https://github.com/Shubhamm-02/BlastRadius"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary-pill"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Github size={14} /> GitHub Star
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleLaunch()}
+                  className="btn-primary-pill"
+                >
+                  Launch App
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Hero Section */}
         <section className="landing-hero">
-          <div className="hero-pill-badge">
-            <Zap size={13} fill="currentColor" />
-            <span>DEPENDENCY INTELLIGENCE FOR SAFER REFACTORS</span>
-          </div>
-
           <h1>
-            Know What Breaks<br />
-            <em>Before</em> You Ship.
+            Know What Breaks <span className="hero-accent-word">Before</span> You Ship.
           </h1>
 
           <p className="landing-hero-desc">
-            Map your repository into a living call graph. Pinpoint direct and transitive blast radius, detect broken API contracts, and verify every refactor with deterministic precision and Gemini AI.
+            Map your repository into a living call graph. Pinpoint direct and transitive blast radius, detect broken API contracts, and verify every refactor with deterministic graph traversal and Gemini explanations.
           </p>
 
           <div className="landing-hero-actions">
             <button onClick={() => handleLaunch()} className="btn-primary-pill">
-              Launch Workbench <ArrowRight size={16} />
+              Launch Workbench
             </button>
             <button
               onClick={() => handleLaunch("expressjs/express")}
               className="btn-secondary-pill"
             >
-              <Play size={14} className="text-amber-500 fill-amber-500" />
+              <Play size={14} className="hero-play-icon" fill="currentColor" />
               Explore Express.js Demo
             </button>
           </div>
 
           <div className="hero-micro-note">
-            <span>No signup required • Works with public GitHub repositories & local folders</span>
+            <span>Works with public GitHub repositories and local folders without requiring signup.</span>
           </div>
 
-          {/* Hero Perspective Visual Stage (Layered Reference-Style Card) */}
+          {/* Product Preview */}
           <div className="hero-visual-container">
-            <div className="hero-visual-stage">
-              {/* Left Column: Cascading Stack of Code Files */}
-              <div className="code-cascade">
-                <div className="code-card-mini">
-                  <div className="code-card-header">
-                    <span className="code-filename">
-                      <FileCode size={13} className="text-slate-400" />
-                      routes/checkout.ts
-                    </span>
-                    <span className="code-badge caller">Caller #1</span>
-                  </div>
-                  <div className="code-snippet">
-                    const session = await <strong>validateSessionToken</strong>(token);
-                  </div>
-                </div>
-
-                <div className="code-card-mini">
-                  <div className="code-card-header">
-                    <span className="code-filename">
-                      <FileCode size={13} className="text-slate-400" />
-                      services/billing.ts
-                    </span>
-                    <span className="code-badge caller">Caller #2</span>
-                  </div>
-                  <div className="code-snippet">
-                    if (!<strong>validateSessionToken</strong>(req.auth)) return 401;
-                  </div>
-                </div>
-
-                {/* Target Function Being Refactored */}
-                <div className="code-card-mini target-card">
-                  <div className="code-card-header">
-                    <span className="code-filename">
-                      <Zap size={13} className="text-amber-600" />
-                      lib/auth/session.ts
-                    </span>
-                    <span className="code-badge target">Refactor Target</span>
-                  </div>
-                  <div className="code-snippet">
-                    export function <strong>validateSessionToken</strong>(tok: string)
-                  </div>
-                </div>
-              </div>
-
-              {/* Center Column: Animated Connector Pulse */}
-              <div className="visual-connector">
-                <div className="connector-line">
-                  <div className="connector-pulse" />
-                </div>
-              </div>
-
-              {/* Right Column: High-Impact Blast Radius Preview Card */}
-              <div className="impact-preview-card">
-                <div className="impact-preview-header">
-                  <div className="impact-header-title">
-                    <Activity size={14} />
-                    <span>Blast Radius Analysis</span>
-                  </div>
-                  <div className="impact-header-status">
-                    Graph Engine Live
-                  </div>
-                </div>
-
-                <div className="impact-target-name">
-                  validateSessionToken()
-                </div>
-                <div className="impact-target-file">
-                  lib/auth/session.ts:42 • Simulated: Change parameter signature
-                </div>
-
-                <div className="impact-metrics-row">
-                  <div className="impact-metric-box">
-                    <strong>5</strong>
-                    <span>Callers</span>
-                  </div>
-                  <div className="impact-metric-box">
-                    <strong>2</strong>
-                    <span>API Routes</span>
-                  </div>
-                  <div className="impact-metric-box">
-                    <strong>3</strong>
-                    <span>Tests</span>
-                  </div>
-                </div>
-
-                <div className="impact-ai-bubble">
-                  <span>
-                    <Sparkles size={13} /> Gemini Risk Review
+            <div className="hero-visual-stage" aria-label="BlastRadius product interface preview">
+              <div className="preview-window-bar">
+                <div className="preview-window-left">
+                  <span className="preview-window-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
                   </span>
-                  Changing parameter type from string to object cascades into 2 public HTTP endpoints (/api/checkout, /api/webhooks) and breaks 3 downstream test suites. Recommend backwards-compatible overload.
+                  <span className="preview-file-crumb">
+                    <FileCode size={13} />
+                    <span>auth-service</span>
+                    <ChevronRight size={12} />
+                    <strong>lib/auth/session.ts</strong>
+                  </span>
+                </div>
+                <div className="preview-window-meta">
+                  <span>Simulation: Change parameter signature</span>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Social Proof Developer Ticker */}
-          <div className="ticker-wrap">
-            <div className="ticker-track">
-              {[...testimonials, ...testimonials].map((t, idx) => (
-                <div key={idx} className="ticker-item">
-                  <div className="ticker-avatar">{t.author[0]}</div>
-                  <span>“{t.quote}”</span>
-                  <strong>— {t.author}</strong>
-                  <span className="text-slate-400 font-mono text-[11px]">({t.role})</span>
+              <div className="preview-workspace-grid">
+                {/* Pane 1: Source File, Target Function & Callers */}
+                <div className="preview-pane preview-source-pane">
+                  <div className="preview-pane-head">
+                    <span>Source &amp; Callers</span>
+                    <span className="preview-pane-sub">line 42</span>
+                  </div>
+
+                  <div className="preview-code-viewer">
+                    <div className="preview-code-line">
+                      <span className="line-num">40</span>
+                      <code>interface SessionCtx &#123; userId: string &#125;</code>
+                    </div>
+                    <div className="preview-code-line">
+                      <span className="line-num">41</span>
+                      <code className="code-comment">// Verify bearer token before checkout</code>
+                    </div>
+                    <div className="preview-code-line is-target">
+                      <span className="line-num">42</span>
+                      <code>
+                        export function <strong>validateSessionToken</strong>(tok: string)
+                      </code>
+                    </div>
+                    <div className="preview-code-line">
+                      <span className="line-num">43</span>
+                      <code>&nbsp;&nbsp;return verifyJwtSignature(tok);</code>
+                    </div>
+                  </div>
+
+                  <div className="preview-caller-groups">
+                    <div className="preview-group-label">Direct callers</div>
+                    <div className="preview-caller-row">
+                      <span className="caller-fn">handleCheckout()</span>
+                      <span className="caller-loc">routes/checkout.ts:18</span>
+                    </div>
+                    <div className="preview-caller-row">
+                      <span className="caller-fn">verifyBillingAuth()</span>
+                      <span className="caller-loc">services/billing.ts:54</span>
+                    </div>
+
+                    <div className="preview-group-label" style={{ marginTop: "8px" }}>
+                      Transitive callers
+                    </div>
+                    <div className="preview-caller-row">
+                      <span className="caller-fn">requireAuthGuard()</span>
+                      <span className="caller-loc">middleware/auth.ts:11</span>
+                    </div>
+                  </div>
                 </div>
-              ))}
+
+                {/* Pane 2: Dependency Graph Visualization */}
+                <div className="preview-pane preview-graph-pane">
+                  <div className="preview-pane-head">
+                    <span>Dependency Graph</span>
+                    <span className="preview-pane-sub">CALLS traversal</span>
+                  </div>
+
+                  <div className="preview-graph-surface">
+                    <svg
+                      viewBox="0 0 380 236"
+                      className="preview-graph-svg"
+                      role="img"
+                      aria-label="Call graph from API endpoints through direct callers to validateSessionToken"
+                    >
+                      <defs>
+                        <marker id="lp-arrow-1" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                          <path d="M 0 0.5 L 5.5 3 L 0 5.5 Z" fill="#64748B" />
+                        </marker>
+                        <marker id="lp-arrow-2" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                          <path d="M 0 0.5 L 5.5 3 L 0 5.5 Z" fill="#D97706" />
+                        </marker>
+                      </defs>
+
+                      <text x="12" y="18" className="svg-tier-label">Transitive</text>
+                      <text x="190" y="18" textAnchor="middle" className="svg-tier-label">Direct Callers</text>
+                      <text x="368" y="18" textAnchor="end" className="svg-tier-label">Target</text>
+
+                      {/* Edges */}
+                      <path d="M 108 58 C 126 58, 126 78, 142 78" className="svg-edge-muted" markerEnd="url(#lp-arrow-1)" />
+                      <path d="M 108 118 C 126 118, 126 84, 142 84" className="svg-edge-muted" markerEnd="url(#lp-arrow-1)" />
+                      <path d="M 108 124 C 126 124, 126 156, 142 156" className="svg-edge-muted" markerEnd="url(#lp-arrow-1)" />
+                      <path d="M 108 184 C 126 184, 126 164, 142 164" className="svg-edge-muted" markerEnd="url(#lp-arrow-1)" />
+
+                      <path d="M 238 80 C 254 80, 252 108, 266 108" className="svg-edge-amber" markerEnd="url(#lp-arrow-2)" />
+                      <path d="M 238 160 C 254 160, 252 122, 266 122" className="svg-edge-amber" markerEnd="url(#lp-arrow-2)" />
+                      <path d="M 318 138 L 318 172" className="svg-edge-muted" markerEnd="url(#lp-arrow-1)" />
+
+                      {/* Column 1: Transitive */}
+                      <g transform="translate(8, 38)">
+                        <rect width="100" height="40" rx="8" className="svg-node-box" />
+                        <text x="10" y="16" className="svg-node-kicker">API Route</text>
+                        <text x="10" y="31" className="svg-node-name">/api/checkout</text>
+                      </g>
+                      <g transform="translate(8, 100)">
+                        <rect width="100" height="40" rx="8" className="svg-node-box" />
+                        <text x="10" y="16" className="svg-node-kicker">Middleware</text>
+                        <text x="10" y="31" className="svg-node-name">requireAuthGuard</text>
+                      </g>
+                      <g transform="translate(8, 164)">
+                        <rect width="100" height="40" rx="8" className="svg-node-box" />
+                        <text x="10" y="16" className="svg-node-kicker">API Route</text>
+                        <text x="10" y="31" className="svg-node-name">/api/webhooks</text>
+                      </g>
+
+                      {/* Column 2: Direct Callers */}
+                      <g transform="translate(142, 60)">
+                        <rect width="96" height="42" rx="8" className="svg-node-box svg-node-caller" />
+                        <text x="10" y="16" className="svg-node-kicker">Caller</text>
+                        <text x="10" y="32" className="svg-node-name">handleCheckout</text>
+                      </g>
+                      <g transform="translate(142, 140)">
+                        <rect width="96" height="42" rx="8" className="svg-node-box svg-node-caller" />
+                        <text x="10" y="16" className="svg-node-kicker">Caller</text>
+                        <text x="10" y="32" className="svg-node-name">verifyBillingAuth</text>
+                      </g>
+
+                      {/* Column 3: Target & Downstream Callee */}
+                      <g transform="translate(266, 92)">
+                        <rect width="106" height="46" rx="9" className="svg-node-box svg-node-target" />
+                        <text x="10" y="17" className="svg-node-kicker is-amber">Target</text>
+                        <text x="10" y="34" className="svg-node-name">validateSession</text>
+                      </g>
+                      <g transform="translate(266, 174)">
+                        <rect width="106" height="38" rx="8" className="svg-node-box" />
+                        <text x="10" y="15" className="svg-node-kicker">Callee</text>
+                        <text x="10" y="29" className="svg-node-name">verifyJwtSig</text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Pane 3: Blast Radius Analysis Results & Risk Indicators */}
+                <div className="preview-pane preview-results-pane">
+                  <div className="preview-pane-head">
+                    <span>Impact Summary</span>
+                    <span className="preview-pane-sub">Deterministic</span>
+                  </div>
+
+                  <div className="preview-target-summary">
+                    <strong>validateSessionToken()</strong>
+                    <span>Traces upstream callers, exposed routes, and connected test files.</span>
+                  </div>
+
+                  <div className="preview-risk-indicators">
+                    <div className="risk-indicator-row">
+                      <span>Exposed APIs</span>
+                      <span className="risk-value">/api/checkout, /api/webhooks</span>
+                    </div>
+                    <div className="risk-indicator-row">
+                      <span>Connected Tests</span>
+                      <span className="risk-value">session.test.ts</span>
+                    </div>
+                    <div className="risk-indicator-row">
+                      <span>Mutation Risk</span>
+                      <span className="risk-value is-amber">Parameter signature break</span>
+                    </div>
+                  </div>
+
+                  <div className="impact-ai-bubble">
+                    <span>Gemini Risk Review</span>
+                    Changing the parameter signature of <code>validateSessionToken</code> affects callers in <code>routes/checkout.ts</code> and <code>services/billing.ts</code>, reaching <code>/api/checkout</code> and <code>/api/webhooks</code>.
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Problem Section */}
+        {/* Problem Section (Hairline Editorial Rows) */}
         <section id="problem" className="problem-section">
           <div className="section-header-center">
-            <div className="section-icon-badge">
-              <AlertTriangle size={13} />
-              <span>THE REFACTORING PARADOX</span>
-            </div>
             <h2>Why Refactoring Keeps High-Performing Teams Anxious</h2>
             <p>
-              Modern codebases are sprawling webs of inter-dependencies. A seemingly innocent 3-line utility change ripples outward into unmonitored production pathways.
+              Modern codebases are sprawling webs of dependencies where a small utility change ripples outward into unmonitored pathways.
             </p>
           </div>
 
-          <div className="problem-grid">
-            <div className="problem-card">
-              <div className="problem-card-icon">
-                <ShieldAlert size={22} />
-              </div>
+          <div className="problem-list">
+            <div className="problem-row">
               <h3>Silent Transitive Breakage</h3>
               <p>
-                Local unit tests pass because mocks isolate module A. But module F, 4 layers downstream, silently explodes at runtime because a subtle return contract shifted.
+                Local unit tests often pass because mocks isolate a single module, while downstream callers several hops away break at runtime when a signature or return contract shifts.
               </p>
             </div>
 
-            <div className="problem-card">
-              <div className="problem-card-icon">
-                <Search size={22} />
-              </div>
+            <div className="problem-row">
               <h3>The Manual Grep Trap</h3>
               <p>
-                Developers waste hours searching codebase strings with Ctrl+Shift+F, hoping they didn't miss dynamic calls, aliased imports, or re-exported symbols.
+                Searching strings across a repository wastes hours and misses dynamic calls, aliased imports, and re-exported symbols across packages.
               </p>
             </div>
 
-            <div className="problem-card">
-              <div className="problem-card-icon">
-                <GitBranch size={22} />
-              </div>
-              <h3>PR Review Blindspots</h3>
+            <div className="problem-row">
+              <h3>Pull Request Review Blindspots</h3>
               <p>
-                Pull request diffs only reveal lines that changed—never what depends on those lines. Reviewers approve clean diffs without ever seeing the upstream blast radius.
+                Pull request diffs show which lines changed, but never reveal which upstream routes, database operations, or tests depend on those functions.
               </p>
             </div>
           </div>
@@ -320,271 +420,179 @@ export default function LandingPage() {
         {/* Solution Comparison Section */}
         <section id="solution" className="solution-section">
           <div className="section-header-center">
-            <div className="section-icon-badge">
-              <ShieldCheck size={13} />
-              <span>THE BLAST RADIUS ADVANTAGE</span>
-            </div>
             <h2>Deterministic Math Over Hallucinated Guesswork</h2>
             <p>
-              We don't ask an LLM to guess what might break. BlastRadius builds a mathematical AST graph, runs Cypher traversals in Neo4j, and uses Gemini strictly to explain the facts.
+              BlastRadius parses your AST into a directed graph, traverses dependencies deterministically, and passes verified graph facts to Gemini for explanation.
             </p>
           </div>
 
           <div className="comparison-box">
-            {/* The Old Way */}
-            <div className="comparison-card bad">
-              <div className="comparison-card-tag">
-                Traditional Approach
-              </div>
-              <h3>Grep & Prayer</h3>
+            <div className="comparison-col bad">
+              <h3>Grep &amp; Manual Tracing</h3>
               <p>
-                Relying on fragile mocks, manual call-stack hunting, and hoping regression suites catch breaking changes before users do.
+                Relying on fragile mocks, text search, and hoping regression suites catch breaking changes before deployment.
               </p>
               <ul className="comparison-list">
                 <li>
-                  <AlertTriangle size={16} className="text-rose-500" />
+                  <AlertTriangle size={15} className="comparison-icon-muted" />
                   <span>Misses indirect calls across multiple package boundaries</span>
                 </li>
                 <li>
-                  <AlertTriangle size={16} className="text-rose-500" />
-                  <span>No visibility into affected public HTTP endpoints</span>
+                  <AlertTriangle size={15} className="comparison-icon-muted" />
+                  <span>Provides no visibility into affected HTTP endpoints</span>
                 </li>
                 <li>
-                  <AlertTriangle size={16} className="text-rose-500" />
-                  <span>Code reviews take days of manual tracing</span>
+                  <AlertTriangle size={15} className="comparison-icon-muted" />
+                  <span>Requires manual call-stack tracing during code reviews</span>
                 </li>
                 <li>
-                  <AlertTriangle size={16} className="text-rose-500" />
-                  <span>Frequent rollback releases caused by unexpected side effects</span>
+                  <AlertTriangle size={15} className="comparison-icon-muted" />
+                  <span>Increases risk of unexpected regressions after release</span>
                 </li>
               </ul>
             </div>
 
-            {/* The BlastRadius Way */}
-            <div className="comparison-card good">
-              <div className="comparison-card-tag">
-                BlastRadius Engine
-              </div>
+            <div className="comparison-col good">
               <h3>Living Graph Intelligence</h3>
               <p>
-                Full syntactic graph traversal combined with instant impact simulation and grounded AI explanations.
+                Full syntactic graph traversal combined with instant impact simulation and grounded explanations.
               </p>
               <ul className="comparison-list">
                 <li>
-                  <Check size={16} className="text-amber-600" />
-                  <span>100% deterministic AST graph traversal powered by Neo4j</span>
+                  <Check size={15} className="comparison-icon-accent" />
+                  <span>Deterministic AST call graph traversal via Neo4j and in-memory fallback</span>
                 </li>
                 <li>
-                  <Check size={16} className="text-amber-600" />
-                  <span>Instant identification of affected APIs, tests, and classes</span>
+                  <Check size={15} className="comparison-icon-accent" />
+                  <span>Identifies affected files, classes, APIs, database ops, and tests</span>
                 </li>
                 <li>
-                  <Check size={16} className="text-amber-600" />
-                  <span>Simulate 5 change types before editing a single line of code</span>
+                  <Check size={15} className="comparison-icon-accent" />
+                  <span>Simulates five change types before editing a single line of code</span>
                 </li>
                 <li>
-                  <Check size={16} className="text-amber-600" />
-                  <span>Gemini AI provides grounded architectural risk summaries</span>
+                  <Check size={15} className="comparison-icon-accent" />
+                  <span>Generates grounded Gemini risk summaries from computed graph facts</span>
                 </li>
               </ul>
             </div>
           </div>
         </section>
 
-        {/* How It Works Section */}
+        {/* How It Works Section (Sequential Layer-Lift Pipeline) */}
         <section id="how-it-works" className="how-section">
           <div className="section-header-center">
-            <div className="section-icon-badge">
-              <Workflow size={13} />
-              <span>4-STEP DETERMINISTIC PIPELINE</span>
-            </div>
             <h2>How BlastRadius Empowers Your Workflow</h2>
             <p>
-              From raw code to complete dependency transparency in seconds.
+              Go from source files to complete dependency visibility in four sequential stages.
             </p>
           </div>
 
           <div className="pipeline-grid">
             <div className="pipeline-card">
-              <div className="pipeline-step-number">01</div>
               <h4>Ingest Repository</h4>
               <p>
-                Provide any public GitHub repository URL or drag-and-drop a local folder. Works out of the box with TypeScript & JavaScript.
+                Provide any public GitHub repository URL or upload a local folder containing TypeScript and JavaScript files.
               </p>
             </div>
 
             <div className="pipeline-card">
-              <div className="pipeline-step-number">02</div>
               <h4>AST Graph Extraction</h4>
               <p>
-                The AST parser maps all declarations, classes, exports, and call expressions into an interconnected directed graph.
+                The parser maps declarations, classes, imports, routes, tests, and call expressions into a directed graph.
               </p>
             </div>
 
             <div className="pipeline-card">
-              <div className="pipeline-step-number">03</div>
               <h4>Simulate Change</h4>
               <p>
-                Select any function and choose a simulated change (param modification, return type shift, or removal) to compute upstream radius.
+                Select any function and choose a change type such as parameter edits, return type shifts, or removal to compute upstream impact.
               </p>
             </div>
 
             <div className="pipeline-card">
-              <div className="pipeline-step-number">04</div>
               <h4>Gemini Review</h4>
               <p>
-                Receive an instant risk assessment explaining affected downstream APIs, test suites, and safe refactoring recommendations.
+                Review affected downstream APIs, connected test suites, and safe refactoring guidance grounded in the graph data.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Core Features 2x2 Grid (Direct Reference Alignment) */}
+        {/* Core Capabilities 2x2 Hairline Grid */}
         <section id="features" className="features-section">
           <div className="section-header-center">
-            <div className="section-icon-badge">
-              <Layers size={13} />
-              <span>CORE CAPABILITIES</span>
-            </div>
             <h2>Built for Deep Codebase Understanding</h2>
             <p>
-              Everything you need to inspect, trace, and modernize complex software systems.
+              Everything you need to inspect, trace, and refactor interconnected TypeScript and JavaScript systems.
             </p>
           </div>
 
           <div className="features-2x2-grid">
-            {/* Feature 1 */}
-            <div className="feature-large-card">
-              <div>
-                <div className="feature-card-pill">
-                  <Code2 size={12} />
-                  <span>AST DEEP DIVE</span>
+            <div className="feature-cell">
+              <h3>Go deeper than text search into actual code structure</h3>
+              <p>
+                Our AST parser resolves functions, arrow callbacks, class methods, and import aliases across your entire repository tree.
+              </p>
+              <div className="feature-detail-box">
+                <div className="feature-detail-row">
+                  <strong>createAppServer()</strong>
+                  <span>server.ts:18</span>
                 </div>
-                <h3>Go deeper than text search into actual code structure</h3>
-                <p>
-                  Our lexical parser understands functions, arrow callbacks, method bindings, and import aliases across your entire directory tree.
-                </p>
-              </div>
-
-              <div className="feature-mockup-frame">
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2 pb-2 border-b border-slate-200">
-                  <span className="font-mono">AST Symbols</span>
-                  <span className="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded font-medium">94 Nodes</span>
-                </div>
-                <div className="space-y-1.5 text-xs font-mono">
-                  <div className="flex items-center gap-2 p-1.5 bg-white rounded border border-slate-100">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span className="font-semibold text-slate-800">createAppServer()</span>
-                    <span className="text-slate-400 text-[10px] ml-auto">server.ts:18</span>
-                  </div>
-                  <div className="flex items-center gap-2 p-1.5 bg-white rounded border border-slate-100">
-                    <span className="w-2 h-2 rounded-full bg-blue-400" />
-                    <span className="font-semibold text-slate-800">handleAuthentication()</span>
-                    <span className="text-slate-400 text-[10px] ml-auto">auth.ts:54</span>
-                  </div>
+                <div className="feature-detail-row">
+                  <strong>handleAuthentication()</strong>
+                  <span>auth.ts:54</span>
                 </div>
               </div>
             </div>
 
-            {/* Feature 2 */}
-            <div className="feature-large-card">
-              <div>
-                <div className="feature-card-pill">
-                  <Network size={12} />
-                  <span>BLAST RADIUS ENGINE</span>
-                </div>
-                <h3>Deterministic upstream traversal via graph engine</h3>
-                <p>
-                  Instantly compute all 1st, 2nd, and transitive callers. Visualize affected clusters with interactive pan, zoom, and node dragging.
-                </p>
-              </div>
-
-              <div className="feature-mockup-frame">
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2 pb-2 border-b border-slate-200">
-                  <span className="font-mono">Traversal Depth</span>
-                  <span className="bg-blue-100 text-blue-800 text-[10px] px-2 py-0.5 rounded font-medium">Transitive N=3</span>
-                </div>
-                <div className="flex items-center justify-around py-3 bg-white rounded border border-slate-100">
-                  <div className="text-center">
-                    <div className="text-sm font-bold text-slate-800">Direct</div>
-                    <div className="text-xs text-amber-600 font-semibold">4 callers</div>
-                  </div>
-                  <ChevronRight size={16} className="text-slate-300" />
-                  <div className="text-center">
-                    <div className="text-sm font-bold text-slate-800">Transitive</div>
-                    <div className="text-xs text-rose-600 font-semibold">12 callers</div>
-                  </div>
-                  <ChevronRight size={16} className="text-slate-300" />
-                  <div className="text-center">
-                    <div className="text-sm font-bold text-slate-800">APIs</div>
-                    <div className="text-xs text-purple-600 font-semibold">3 routes</div>
-                  </div>
+            <div className="feature-cell">
+              <h3>Deterministic upstream traversal across call chains</h3>
+              <p>
+                Compute direct callers, direct callees, and multi-hop transitive callers, then explore the call network in an interactive 3D graph.
+              </p>
+              <div className="feature-detail-box">
+                <div className="feature-traversal-box">
+                  <span>Direct Callers</span>
+                  <ChevronRight size={14} className="feature-chevron" />
+                  <span>Transitive Callers</span>
+                  <ChevronRight size={14} className="feature-chevron" />
+                  <span>HTTP Routes</span>
                 </div>
               </div>
             </div>
 
-            {/* Feature 3 */}
-            <div className="feature-large-card">
-              <div>
-                <div className="feature-card-pill">
-                  <Activity size={12} />
-                  <span>CHANGE SIMULATION</span>
-                </div>
-                <h3>Simulate signature mutations before editing code</h3>
-                <p>
-                  Test the hypothetical impact of parameter edits, return type shifts, symbol renames, or deletions without touching your Git working tree.
-                </p>
-              </div>
-
-              <div className="feature-mockup-frame">
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2 pb-2 border-b border-slate-200">
-                  <span className="font-mono">Mutation Mode</span>
-                  <span className="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded font-medium">Active</span>
-                </div>
-                <div className="p-2.5 bg-white rounded border border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">Change parameters</span>
-                  <span className="text-[11px] text-amber-600 font-mono">High Impact Risk</span>
-                </div>
-                <div className="mt-2 text-[11px] text-slate-500 leading-relaxed">
-                  Evaluates argument counts, signature mismatches, and call-site compatibility.
+            <div className="feature-cell">
+              <h3>Simulate signature mutations before editing code</h3>
+              <p>
+                Evaluate parameter changes, return type shifts, implementation edits, symbol renames, or removals without modifying your Git working tree.
+              </p>
+              <div className="feature-detail-box">
+                <div className="feature-detail-row">
+                  <strong>Change parameters</strong>
+                  <span>Evaluates signature &amp; call-site compatibility</span>
                 </div>
               </div>
             </div>
 
-            {/* Feature 4 */}
-            <div className="feature-large-card">
-              <div>
-                <div className="feature-card-pill">
-                  <Sparkles size={12} />
-                  <span>GEMINI AI REVIEW</span>
-                </div>
-                <h3>Grounded risk assessment with zero hallucinations</h3>
-                <p>
-                  Gemini analyzes verified mathematical graph results, distilling complex call trees into clear, actionable advice for PR reviewers.
-                </p>
-              </div>
-
-              <div className="feature-mockup-frame">
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2 pb-2 border-b border-slate-200">
-                  <span className="font-mono">Gemini 2.5 Flash</span>
-                  <span className="bg-purple-100 text-purple-800 text-[10px] px-2 py-0.5 rounded font-medium">Grounded</span>
-                </div>
-                <div className="p-2 bg-slate-900 text-slate-100 rounded text-[11px] leading-relaxed font-mono">
-                  “Reviewing callers: 2 public HTTP endpoints at risk. Add fallback adapter to preserve backward compatibility.”
+            <div className="feature-cell">
+              <h3>Grounded risk assessment with zero invented edges</h3>
+              <p>
+                Gemini summarizes verified graph metrics and call paths into concise, actionable review notes for developers and pull request reviewers.
+              </p>
+              <div className="feature-detail-box">
+                <div className="feature-ai-quote">
+                  Summary derived strictly from computed callers, exposed APIs, database operations, and TESTED_BY links.
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* FAQ Section */}
+        {/* FAQ Section (Clean Hairline Accordion) */}
         <section id="faq" className="faq-section">
           <div className="section-header-center">
-            <div className="section-icon-badge">
-              <Cpu size={13} />
-              <span>FREQUENTLY ASKED QUESTIONS</span>
-            </div>
-            <h2>Everything You Need to Know</h2>
+            <h2>Frequently Asked Questions</h2>
             <p>
               Common questions about AST parsing, language support, privacy, and team workflows.
             </p>
@@ -594,7 +602,7 @@ export default function LandingPage() {
             {faqs.map((faq, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div key={idx} className="faq-card-item">
+                <div key={idx} className={`faq-item ${isOpen ? "is-open" : ""}`}>
                   <button
                     className="faq-trigger"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
@@ -603,14 +611,10 @@ export default function LandingPage() {
                     <span>{faq.question}</span>
                     <ChevronDown
                       size={18}
-                      className={`text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180 text-amber-600" : ""}`}
+                      className={`faq-chevron ${isOpen ? "is-rotated" : ""}`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="faq-content">
-                      {faq.answer}
-                    </div>
-                  )}
+                  {isOpen && <div className="faq-content">{faq.answer}</div>}
                 </div>
               );
             })}
@@ -620,22 +624,21 @@ export default function LandingPage() {
         {/* Call To Action (CTA) Section */}
         <section className="cta-section">
           <div className="cta-banner">
-            <h2>Know Your Blast Radius Today.</h2>
+            <h2>Map Your Dependencies Before You Ship</h2>
             <p>
-              Stop guessing what breaks. Enter any public GitHub repository to map your dependency call graph in seconds.
+              Enter any public GitHub repository to build its dependency call graph and simulate change impact before merging.
             </p>
 
             <form onSubmit={handleCtaSubmit} className="cta-input-box">
-              <FolderGit2 size={16} className="text-slate-400 mr-2 flex-shrink-0" />
+              <FolderGit2 size={16} className="cta-input-icon" />
               <input
                 type="text"
                 placeholder="owner/repository or GitHub URL (e.g. expressjs/express)"
                 value={repoInput}
                 onChange={(e) => setRepoInput(e.target.value)}
+                aria-label="GitHub repository URL or slug"
               />
-              <button type="submit">
-                Analyze Now →
-              </button>
+              <button type="submit">Analyze Repository</button>
             </form>
 
             <div className="cta-presets">
@@ -668,7 +671,7 @@ export default function LandingPage() {
         {/* Minimalist Footer */}
         <footer className="landing-footer">
           <div className="footer-brand-lockup">
-            <div className="brand-mark" style={{ width: "24px", height: "24px", borderRadius: "7px" }}>
+            <div className="brand-mark" style={{ width: "26px", height: "26px", borderRadius: "7px" }}>
               <Zap size={13} fill="currentColor" />
             </div>
             <div>
@@ -697,11 +700,6 @@ export default function LandingPage() {
               </a>
             </li>
           </ul>
-
-          <div className="footer-live-status">
-            <span className="footer-live-dot" />
-            <span>Graph Engine Online</span>
-          </div>
         </footer>
       </div>
     </div>
