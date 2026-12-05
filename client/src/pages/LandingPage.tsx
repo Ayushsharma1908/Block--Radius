@@ -637,7 +637,7 @@ export default function LandingPage() {
               <FolderGit2 size={16} className="cta-input-icon" />
               <input
                 type="text"
-                placeholder="owner/repository or GitHub URL (e.g. expressjs/express)"
+                placeholder="owner/repository or GitHub URL"
                 value={repoInput}
                 onChange={(e) => setRepoInput(e.target.value)}
                 aria-label="GitHub repository URL or slug"
