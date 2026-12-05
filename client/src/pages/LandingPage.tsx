@@ -19,17 +19,17 @@ const faqs = [
   {
     question: "How is BlastRadius different from searching with grep or IDE 'Find Usages'?",
     answer:
-      "Text grep and standard IDE search rely on string matching or single-file lexical analysis, so they miss re-exported modules, aliased imports, and transitive callers. BlastRadius builds an Abstract Syntax Tree (AST) and models callers, callees, classes, and HTTP route handlers as a directed graph in Neo4j.",
+      "Text grep and standard IDE search rely on string matching or single-file lexical analysis, so they miss re-exported modules, aliased imports, and transitive callers. BlastRadius parses your codebase structure and models callers, callees, classes, and API route handlers as a directed dependency graph.",
   },
   {
     question: "Does BlastRadius require running my code or executing test suites?",
     answer:
-      "No. BlastRadius performs static AST analysis on TypeScript and JavaScript files without compiling, installing dependencies, or executing your code.",
+      "No. BlastRadius performs static code analysis on your source files without compiling, installing dependencies, or executing your code.",
   },
   {
-    question: "How does Gemini assist without inventing dependencies?",
+    question: "How does AI review assist without inventing dependencies?",
     answer:
-      "Gemini never guesses codebase relationships. The deterministic graph engine computes the call chains and affected endpoints first, and Gemini summarizes only those verified graph facts.",
+      "The AI assistant never guesses codebase relationships. The deterministic graph engine computes the call chains and affected endpoints first, and only those verified graph facts are summarized.",
   },
   {
     question: "Can I analyze private repositories or local source folders?",
@@ -44,7 +44,7 @@ const faqs = [
   {
     question: "Can BlastRadius be integrated into CI/CD for pull request checks?",
     answer:
-      "Yes. BlastRadius exposes tRPC endpoints for repository analysis and change simulation so automated checks can evaluate upstream impact before merging.",
+      "Yes. BlastRadius exposes API endpoints for repository analysis and change simulation so automated checks can evaluate upstream impact before merging.",
   },
 ];
 
@@ -175,7 +175,7 @@ export default function LandingPage() {
           </h1>
 
           <p className="landing-hero-desc">
-            Map your repository into a living call graph. Pinpoint direct and transitive blast radius, detect broken API contracts, and verify every refactor with deterministic graph traversal and Gemini explanations.
+            Map your repository into a living call graph. Pinpoint direct and transitive blast radius, detect broken API contracts, and verify every refactor with deterministic graph traversal and AI explanations.
           </p>
 
           <div className="landing-hero-actions">
@@ -187,7 +187,7 @@ export default function LandingPage() {
               className="btn-secondary-pill"
             >
               <Play size={14} className="hero-play-icon" fill="currentColor" />
-              Explore Express.js Demo
+              Explore Interactive Demo
             </button>
           </div>
 
@@ -379,7 +379,7 @@ export default function LandingPage() {
                   </div>
 
                   <div className="impact-ai-bubble">
-                    <span>Gemini Risk Review</span>
+                    <span>AI Risk Review</span>
                     Changing the parameter signature of <code>validateSessionToken</code> affects callers in <code>routes/checkout.ts</code> and <code>services/billing.ts</code>, reaching <code>/api/checkout</code> and <code>/api/webhooks</code>.
                   </div>
                 </div>
@@ -426,7 +426,7 @@ export default function LandingPage() {
           <div className="section-header-center">
             <h2>Deterministic Math Over Hallucinated Guesswork</h2>
             <p>
-              BlastRadius parses your AST into a directed graph, traverses dependencies deterministically, and passes verified graph facts to Gemini for explanation.
+              BlastRadius parses your codebase into a directed graph, traverses dependencies deterministically, and generates grounded summaries from verified graph facts.
             </p>
           </div>
 
@@ -464,7 +464,7 @@ export default function LandingPage() {
               <ul className="comparison-list">
                 <li>
                   <Check size={15} className="comparison-icon-accent" />
-                  <span>Deterministic AST call graph traversal via Neo4j and in-memory fallback</span>
+                  <span>Deterministic call graph traversal across direct and transitive paths</span>
                 </li>
                 <li>
                   <Check size={15} className="comparison-icon-accent" />
@@ -476,7 +476,7 @@ export default function LandingPage() {
                 </li>
                 <li>
                   <Check size={15} className="comparison-icon-accent" />
-                  <span>Generates grounded Gemini risk summaries from computed graph facts</span>
+                  <span>Generates grounded AI risk summaries from computed graph facts</span>
                 </li>
               </ul>
             </div>
@@ -496,12 +496,12 @@ export default function LandingPage() {
             <div className="pipeline-card">
               <h4>Ingest Repository</h4>
               <p>
-                Provide any public GitHub repository URL or upload a local folder containing TypeScript and JavaScript files.
+                Provide any public repository URL or upload a local source folder to start analysis.
               </p>
             </div>
 
             <div className="pipeline-card">
-              <h4>AST Graph Extraction</h4>
+              <h4>Call Graph Extraction</h4>
               <p>
                 The parser maps declarations, classes, imports, routes, tests, and call expressions into a directed graph.
               </p>
@@ -515,7 +515,7 @@ export default function LandingPage() {
             </div>
 
             <div className="pipeline-card">
-              <h4>Gemini Review</h4>
+              <h4>AI Risk Review</h4>
               <p>
                 Review affected downstream APIs, connected test suites, and safe refactoring guidance grounded in the graph data.
               </p>
@@ -528,7 +528,7 @@ export default function LandingPage() {
           <div className="section-header-center">
             <h2>Built for Deep Codebase Understanding</h2>
             <p>
-              Everything you need to inspect, trace, and refactor interconnected TypeScript and JavaScript systems.
+              Everything you need to inspect, trace, and refactor interconnected software systems.
             </p>
           </div>
 
@@ -536,7 +536,7 @@ export default function LandingPage() {
             <div className="feature-cell">
               <h3>Go deeper than text search into actual code structure</h3>
               <p>
-                Our AST parser resolves functions, arrow callbacks, class methods, and import aliases across your entire repository tree.
+                The static analyzer resolves functions, callbacks, class methods, and import aliases across your entire repository tree.
               </p>
               <div className="feature-detail-box">
                 <div className="feature-detail-row">
@@ -569,7 +569,7 @@ export default function LandingPage() {
             <div className="feature-cell">
               <h3>Simulate signature mutations before editing code</h3>
               <p>
-                Evaluate parameter changes, return type shifts, implementation edits, symbol renames, or removals without modifying your Git working tree.
+                Evaluate parameter changes, return type shifts, implementation edits, symbol renames, or removals without modifying your working tree.
               </p>
               <div className="feature-detail-box">
                 <div className="feature-detail-row">
@@ -582,7 +582,7 @@ export default function LandingPage() {
             <div className="feature-cell">
               <h3>Grounded risk assessment with zero invented edges</h3>
               <p>
-                Gemini summarizes verified graph metrics and call paths into concise, actionable review notes for developers and pull request reviewers.
+                AI review summarizes verified graph metrics and call paths into concise, actionable notes for developers and pull request reviewers.
               </p>
               <div className="feature-detail-box">
                 <div className="feature-ai-quote">
@@ -598,7 +598,7 @@ export default function LandingPage() {
           <div className="section-header-center">
             <h2>Frequently Asked Questions</h2>
             <p>
-              Common questions about AST parsing, language support, privacy, and team workflows.
+              Common questions about static analysis, repository support, privacy, and team workflows.
             </p>
           </div>
 

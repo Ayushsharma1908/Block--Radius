@@ -132,7 +132,7 @@ function ImpactDetails({ result, onFocus }: { result: ImpactResult; onFocus: (id
           <span>Transitive impact</span>
           <span className="muted-count">{result.transitiveImpactIds.length} nodes</span>
         </div>
-        <p>All upstream functions reached by the Neo4j <code>CALLS*</code> traversal, beyond the direct caller boundary.</p>
+        <p>All upstream functions reached by multi-hop <code>CALLS*</code> traversal, beyond the direct caller boundary.</p>
         <ImpactList
           nodes={result.affectedFunctions.filter((node) => result.transitiveImpactIds.includes(node.id))}
           onFocus={onFocus}
@@ -368,7 +368,7 @@ export default function Home() {
       const files = Array.from(fileList).filter(
         (file) => /\.(tsx?|jsx?|mts|cts|mjs|cjs)$/i.test(file.name) && !file.name.endsWith(".d.ts")
       );
-      if (!files.length) return toast.error("No TypeScript or JavaScript files found.");
+      if (!files.length) return toast.error("No supported source files found.");
       const sourceFiles = await Promise.all(
         files.slice(0, 160).map(async (file) => ({
           path: file.webkitRelativePath.split("/").slice(1).join("/") || file.name,
@@ -463,7 +463,7 @@ export default function Home() {
             <ArrowLeft size={13} /> Landing Page
           </Link>
           <span className="meta-divider" />
-          <span className="model-chip">Gemini assisted</span>
+          <span className="model-chip">AI assisted</span>
         </div>
 
         <a
@@ -525,10 +525,10 @@ export default function Home() {
             />
             <span>
               {graph.source === "neo4j"
-                ? "Neo4j AuraDB graph active"
+                ? "Persistent graph active"
                 : graph.source === "memory"
-                ? "In-memory AST graph active"
-                : "Demo fallback (configure Neo4j for persistence)"}
+                ? "In-memory graph active"
+                : "Demo fallback graph"}
             </span>
           </div>
         </div>
@@ -544,11 +544,11 @@ export default function Home() {
             <div>
               <strong>{graph.slug || "repository graph"}</strong>
               <span>
-                main / TypeScript &amp; JavaScript /{" "}
+                main / Source graph /{" "}
                 {graph.source === "neo4j"
-                  ? "Neo4j AuraDB"
+                  ? "Persisted"
                   : graph.source === "memory"
-                  ? "In-memory AST"
+                  ? "In-memory"
                   : "demo graph"}
               </span>
             </div>
@@ -796,7 +796,7 @@ export default function Home() {
 
                     <div className="ai-card">
                       <div className="ai-card-title">
-                        <span>Gemini review</span>
+                        <span>AI review</span>
                         <span className="ai-label">
                           {explanationQuery.data?.provider === "gemini" ? "LIVE" : "READY"}
                         </span>
@@ -806,7 +806,7 @@ export default function Home() {
                           <Loader2 className="spin" size={15} /> writing a risk summary...
                         </div>
                       ) : (
-                        <p>{explanationQuery.data?.text || "Gemini will explain only the deterministic graph facts above."}</p>
+                        <p>{explanationQuery.data?.text || "AI review will explain only the deterministic graph facts above."}</p>
                       )}
                       <div className="ai-card-foot">
                         <span>grounded in deterministic graph results</span>
@@ -837,9 +837,9 @@ export default function Home() {
       {/* Footer */}
       <footer className="app-footer">
         <span>Built for safer refactors.</span>
-        <span>Supports TypeScript and JavaScript repositories.</span>
+        <span>Deterministic static dependency analysis.</span>
         <span className="footer-right">
-          Gemini explains deterministic results
+          AI explains deterministic results
         </span>
       </footer>
     </main>
